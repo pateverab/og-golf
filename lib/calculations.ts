@@ -443,7 +443,7 @@ export function getPlayerStats(
   completedRounds: Round[],
   courses: Course[]
 ): PlayerStats {
-  const playerRounds = getPlayerCompletedRounds(player.id, completedRounds);
+  const playerRounds = getPlayerCompletedRounds(player.id, completedRounds).filter((round) => !round.partial);
   const roundResults: PlayerRoundResult[] = [];
 
   for (const round of playerRounds) {
@@ -462,22 +462,32 @@ export function getPlayerStats(
     });
   }
 
-  const totalRounds = roundResults.length;
+  // Never mix 9-hole and 18-hole gross scores. Prefer 18-hole when both exist.
+  const eighteen = roundResults.filter((r) => {
+    const round = playerRounds.find((pr) => pr.id === r.roundId);
+    const course = round ? courses.find((c) => c.id === round.courseId) : undefined;
+    if (!round || !course) return false;
+    return getHolesInPlay(course, round).length > 9;
+  });
+  const nine = roundResults.filter((r) => !eighteen.includes(r));
+  const bucket = eighteen.length > 0 ? eighteen : nine;
+
+  const totalRounds = bucket.length;
   const averageScore =
     totalRounds > 0
       ? Math.round(
-          (roundResults.reduce((sum, r) => sum + r.totalScore, 0) / totalRounds) * 10
+          (bucket.reduce((sum, r) => sum + r.totalScore, 0) / totalRounds) * 10
         ) / 10
       : 0;
 
   const bestRound =
-    roundResults.length > 0
-      ? roundResults.reduce((best, r) => (r.totalScore < best.totalScore ? r : best))
+    bucket.length > 0
+      ? bucket.reduce((best, r) => (r.totalScore < best.totalScore ? r : best))
       : null;
 
   const worstRound =
-    roundResults.length > 0
-      ? roundResults.reduce((worst, r) => (r.totalScore > worst.totalScore ? r : worst))
+    bucket.length > 0
+      ? bucket.reduce((worst, r) => (r.totalScore > worst.totalScore ? r : worst))
       : null;
 
   return {

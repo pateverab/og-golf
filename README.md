@@ -12,22 +12,23 @@ All data is stored locally in your browser using localStorage. No accounts, no s
 - Add, edit, view, and delete players
 - Automatic handicap / OG index calculation based on rounds played
 - Start rounds with one or more players (18 holes, or front / back 9, any starting hole)
-- Live stroke clicker, one player at a time: a huge **+1 Stroke** in the thumb zone, Undo, **+1 Penalty**, and **Hole Out**, which commits the score, jumps to the next player who hasn't scored, and moves to the next hole once everyone is in
+- **Fast scoring (default):** pick the hole score (starts on par), putts (start at 2), optional Drive: fairway? Left / Hit / Right on par 4s and 5s (tap again to clear; blank is not tracked), optional Penalty, then **Next**. A typical hole is 1–3 taps. The mode is chosen at Start Round and remembered
+- **Detailed (optional):** Live stroke clicker, one player at a time: a huge **+1 Stroke** in the thumb zone, Undo, **+1 Penalty**, and **Hole Out**, which commits the score, jumps to the next player who hasn't scored, and moves to the next hole once everyone is in. Finish now saves the lie log and derived putts / GIR / FIR
 - Player chips on multiplayer rounds show each player's live / holed-out state; tap one to switch whose clicker is shown
 - **+1 Stroke needs a lie**: pick Tee, Fairway, Rough, Bunker, Green or Other first (stroke 1 starts on Tee; every later shot, putts included, needs a fresh chip). +1 Penalty, Undo and Hole Out never need a lie
 - Hole-summary strip under the hole title: the selected player's last three holes plus **NOW** (par, score with circle / square marks, live "in play" count). Swipe it sideways for earlier / later holes and tap a hole to jump to it
 - Big gold running **Total** (holes already scored) with vs par in the bottom bar, between Prev and Next
-- Manual score entry as a fallback on any hole (fits in the same clicker area)
+- Manual score entry as a fallback on any hole (fits in the same clicker area). Leaving the field empty keeps the hole unscored; **Set to Par** is the explicit way to record par
 - Frozen hole screen on iPhone: during a round the hole view is one fixed, screen-sized frame (top bar, player chips, clicker, Prev / Next) with zero scrolling. It never slides, pans, rubber-bands, pinches, or pulls to refresh, and holes change only with the Prev / Next buttons or a tap on the hole strip (the strip is the only thing that scrolls sideways)
 - **Card** button opens a contained overlay with the live leaderboard and a hole-by-hole score grid (tap a hole to jump to it); it is the only vertical scroller on the play view
-- **Quit** on the hole screen asks "Quit this round?" with three choices: **Save and continue later** (keeps every score, nothing goes to history or stats), **Start this round again** (clears the scores and restarts on the round's starting hole with the same course and players), or **Quit and delete** (removes the round for good). Restart and delete each ask for a second confirmation inside the modal, with Back
-- Resume banner on Home after Save and continue later ("Round in progress at … · Hole N") with a big **Resume** button and the same Quit choices; it survives closing the app. A plain refresh or relaunch mid-round still goes straight back to the hole
+- **Pause** on the hole screen asks "Leave this round?" with three choices: **Save & finish later** (keeps every score, nothing goes to history or stats), **Start this round again** (clears the scores and restarts on the round's starting hole with the same course and players), or **Quit and delete** (removes the round for good). Restart and delete each ask for a second confirmation inside the modal, with Back. Cancel, ×, Escape, or a tap outside change nothing. Cart lock still blocks Pause
+- After Save & finish later, Home shows a short toast ("Round saved — tap Resume to keep playing") and the resume banner ("Round in progress at … · Hole N") with a big **Resume** button. The Rounds tab also shows a **Saved round · {course} · Hole n** card with Resume, including when history is otherwise empty. The saved round survives closing the app. A plain refresh or relaunch mid-round still goes straight back to the hole
 - Keeps the screen awake during a round where the browser supports it (Screen Wake Lock)
 - Live leaderboard during the round (total, vs par, position), inside the Card overlay
 - Complete round history with official scorecard marks (circles for under par, squares for over par)
 - Player stats with handicap trends over time
 - Round export: PDF download, image share, and text “Share a Copy” (with clipboard fallbacks)
-- Backup & restore via JSON (import confirms before overwrite)
+- Backup & restore via JSON (import confirms before overwrite). Export Backup and the automatic pre-WHS backup include the in-progress round; import restores it when this phone has none, and keeps the current in-progress round if one is already here. Older backups without an in-progress round still import
 - PWA shell (installable on iPhone; Install CTA only on iOS Safari when not already installed)
 - Two color schemes: **Clubhouse** (deep green + gold, the former dark mode) and **Sunlight** (high-contrast cream + deep green for bright outdoor light, the former light mode)
 - Premium green + gold golf-themed design with large touch targets
@@ -72,7 +73,7 @@ OG Golf is a personal app: every new round is just you.
 
 ## Data
 
-Everything lives in browser localStorage. Clearing your browser data will remove all courses, players, and rounds. Use **Backup & Restore** to export or import a JSON backup.
+Everything lives in browser localStorage. Clearing your browser data will remove all courses, players, and rounds. Use **Backup & Restore** to export or import a JSON backup. If a save to this phone fails, OG Golf shows **Not saved on this phone — Back up now** and hides "Saved locally" until writes succeed again.
 
 ## Future Ideas
 

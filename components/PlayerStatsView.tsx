@@ -13,9 +13,18 @@ import {
 } from "recharts";
 import type { Player, Round, Course } from "@/lib/types";
 import { getPlayerStats } from "@/lib/calculations";
+import {
+  coverageLabel,
+  defaultScoringLength,
+  holeDetailStats,
+  lengthScoringStats,
+  type ScoringLength,
+} from "@/lib/stats";
 import { OG_INDEX_LABEL, computeWhsForPlayer, countingRecords, indexPairLabel } from "@/lib/whs";
 import { resolveTheme } from "@/lib/theme";
 import { optionPillClass } from "@/lib/selectable";
+import { StatHelp } from "@/components/StatHelp";
+import type { StatHelpKey } from "@/lib/statHelp";
 
 /** rgb()/rgba() string for an og-* theme token (see app/globals.css). */
 function themeColor(varName: string, alpha = 1): string {
@@ -39,6 +48,35 @@ function formatVsPar(vsPar: number): string {
   return vsPar > 0 ? `+${vsPar}` : String(vsPar);
 }
 
+function StatTile({
+  label,
+  value,
+  sub,
+  control,
+  tone,
+  help,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  control?: string;
+  tone?: "success" | "danger";
+  help?: StatHelpKey;
+}) {
+  const valueClass =
+    tone === "success" ? "text-og-success" : tone === "danger" ? "text-og-danger" : "text-og-text";
+  return (
+    <div className="golf-card rounded-2xl p-4" data-control={control}>
+      <div className="text-[10px] uppercase tracking-wider text-og-muted inline-flex items-center gap-0.5">
+        {label}
+        {help && <StatHelp stat={help} label={label} />}
+      </div>
+      <div className={`text-2xl font-semibold tabular-nums mt-1 ${valueClass}`}>{value}</div>
+      {sub && <div className="text-[10px] text-og-muted mt-1 leading-snug">{sub}</div>}
+    </div>
+  );
+}
+
 export function PlayerStatsView({
   players,
   rounds,
@@ -54,6 +92,7 @@ export function PlayerStatsView({
 
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>("");
   const [isDark, setIsDark] = useState(false);
+  const [lengthTab, setLengthTab] = useState<ScoringLength>(18);
 
   useEffect(() => {
     setSelectedPlayerId((prev) => {
@@ -75,18 +114,33 @@ export function PlayerStatsView({
     return () => observer.disconnect();
   }, []);
 
-  const completedRounds = useMemo(() => rounds.filter((r) => r.completed), [rounds]);
   const selectedPlayer = sortedPlayers.find((p) => p.id === selectedPlayerId);
-  const stats = selectedPlayer
-    ? getPlayerStats(selectedPlayer, completedRounds, courses)
-    : null;
+  const stats = selectedPlayer ? getPlayerStats(selectedPlayer, rounds, courses) : null;
+  const nine = selectedPlayer ? lengthScoringStats(selectedPlayer.id, rounds, courses, 9) : null;
+  const eighteen = selectedPlayer ? lengthScoringStats(selectedPlayer.id, rounds, courses, 18) : null;
+  const holeStats = selectedPlayer ? holeDetailStats(selectedPlayer.id, rounds, courses) : null;
+  const scoring = lengthTab === 9 ? nine : eighteen;
+
+  useEffect(() => {
+    if (!nine || !eighteen) return;
+    setLengthTab((prev) => {
+      if (prev === 9 && nine.rounds === 0 && eighteen.rounds > 0) return 18;
+      if (prev === 18 && eighteen.rounds === 0 && nine.rounds > 0) return 9;
+      return prev;
+    });
+  }, [nine, eighteen]);
+
+  useEffect(() => {
+    if (!nine || !eighteen) return;
+    setLengthTab(defaultScoringLength(nine.rounds, eighteen.rounds));
+  }, [selectedPlayerId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const whs = selectedPlayer ? computeWhsForPlayer(selectedPlayer.id, rounds, courses) : null;
   const counting = whs ? countingRecords(whs.records) : null;
   const latestCap = whs?.records[whs.records.length - 1]?.capApplied ?? null;
   const courseNameForRound = (roundId: string) =>
     courses.find((c) => c.id === rounds.find((r) => r.id === roundId)?.courseId)?.name ?? "—";
 
-  // Recharts takes plain color strings: read the active scheme's tokens (re-read when the theme flips).
   const chartColors = {
     line: themeColor("--og-accent-line"),
     grid: themeColor("--og-border", isDark ? 0.35 : 0.25),
@@ -124,6 +178,11 @@ export function PlayerStatsView({
     );
   }
 
+  const scoreTrend = (scoring?.trend ?? []).map((r) => ({
+    ...r,
+    label: new Date(r.date).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
+  }));
+
   return (
     <div>
       <div className="mb-6 px-1 flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
@@ -144,7 +203,6 @@ export function PlayerStatsView({
         )}
       </div>
 
-      {/* Player selector (hidden in single-player mode: only Me) */}
       {sortedPlayers.length > 1 && (
       <div className="flex gap-2 overflow-x-auto pb-2 mb-6 -mx-1 px-1">
         {sortedPlayers.map((player) => (
@@ -163,45 +221,214 @@ export function PlayerStatsView({
       </div>
       )}
 
-      {selectedPlayer && stats && (
+      {selectedPlayer && stats && nine && eighteen && holeStats && scoring && (
         <>
-          {/* Summary stats */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-            <div className="golf-card rounded-2xl p-5">
-              <div className="text-xs uppercase tracking-wider text-og-muted">Rounds Played</div>
-              <div className="text-3xl font-semibold tabular-nums mt-1">{stats.totalRounds}</div>
-            </div>
-            <div className="golf-card rounded-2xl p-5">
-              <div className="text-xs uppercase tracking-wider text-og-muted">Avg Score</div>
-              <div className="text-3xl font-semibold tabular-nums mt-1">
-                {stats.totalRounds > 0 ? stats.averageScore : "—"}
+          <div className="flex gap-2 mb-4 px-1" data-control="stats-length-tabs">
+            {([18, 9] as ScoringLength[]).map((len) => (
+              <button
+                key={len}
+                type="button"
+                onClick={() => setLengthTab(len)}
+                data-control={len === 18 ? "stats-length-18" : "stats-length-9"}
+                className={`flex-1 min-h-11 rounded-full text-sm font-semibold transition ${
+                  lengthTab === len
+                    ? `${optionPillClass(true)} border border-og-chip-selected-border`
+                    : `bg-og-surface ${optionPillClass(false)} border border-og-border`
+                }`}
+              >
+                {len}-hole
+              </button>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 mb-3">
+            <StatTile
+              label={`${lengthTab}-hole rounds`}
+              value={String(scoring.rounds)}
+              control="stats-rounds"
+            />
+            <StatTile
+              label={`${lengthTab}-hole avg`}
+              value={scoring.averageScore == null ? "—" : String(scoring.averageScore)}
+              sub={scoring.rounds ? coverageLabel(scoring.rounds) : "No complete rounds"}
+              control="stats-avg"
+            />
+            <StatTile
+              label="Best"
+              value={scoring.bestRound ? String(scoring.bestRound.totalScore) : "—"}
+              sub={
+                scoring.bestRound
+                  ? `${new Date(scoring.bestRound.date).toLocaleDateString()} · ${formatVsPar(scoring.bestRound.scoreVsPar)}`
+                  : undefined
+              }
+              control="stats-best"
+              tone="success"
+            />
+            <StatTile
+              label="Worst"
+              value={scoring.worstRound ? String(scoring.worstRound.totalScore) : "—"}
+              sub={
+                scoring.worstRound
+                  ? `${new Date(scoring.worstRound.date).toLocaleDateString()} · ${formatVsPar(scoring.worstRound.scoreVsPar)}`
+                  : undefined
+              }
+              control="stats-worst"
+              tone="danger"
+            />
+          </div>
+          <p className="text-[11px] text-og-muted px-1 mb-4">
+            9-hole and 18-hole scores stay separate. Partial rounds are left out of these averages.
+          </p>
+
+          <div className="golf-card rounded-3xl p-5 mb-6" data-control="stats-score-trend">
+            <h3 className="text-lg font-semibold">{lengthTab}-hole scoring trend</h3>
+            <p className="text-xs text-og-muted mt-0.5 mb-3">
+              Last 5 avg {scoring.last5Average ?? "—"} · Last 10 avg {scoring.last10Average ?? "—"}
+            </p>
+            {scoreTrend.length > 0 ? (
+              <div className="h-44 w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <LineChart data={scoreTrend} margin={{ top: 8, right: 12, left: -8, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke={chartColors.grid} vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tick={{ fill: chartColors.axis, fontSize: 11 }}
+                      axisLine={{ stroke: chartColors.grid }}
+                      tickLine={false}
+                      interval="preserveStartEnd"
+                    />
+                    <YAxis
+                      tick={{ fill: chartColors.axis, fontSize: 11 }}
+                      axisLine={false}
+                      tickLine={false}
+                      width={36}
+                    />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: chartColors.tooltipBg,
+                        border: `1px solid ${chartColors.tooltipBorder}`,
+                        borderRadius: "12px",
+                        fontSize: "13px",
+                        color: chartColors.tooltipText,
+                      }}
+                      formatter={(value) => [value ?? "—", "Gross"]}
+                    />
+                    <Line
+                      type="monotone"
+                      dataKey="totalScore"
+                      stroke={chartColors.line}
+                      strokeWidth={2.5}
+                      dot={{ fill: chartColors.line, strokeWidth: 0, r: 4 }}
+                    />
+                  </LineChart>
+                </ResponsiveContainer>
               </div>
-            </div>
-            <div className="golf-card rounded-2xl p-5">
-              <div className="text-xs uppercase tracking-wider text-og-muted">Best Round</div>
-              <div className="text-3xl font-semibold tabular-nums mt-1 text-og-success">
-                {stats.bestRound ? stats.bestRound.totalScore : "—"}
+            ) : (
+              <div className="h-24 flex items-center justify-center text-og-muted text-sm">
+                Finish a {lengthTab}-hole round to see this trend.
               </div>
-              {stats.bestRound && (
-                <div className="text-[10px] text-og-muted mt-1 truncate">
-                  {new Date(stats.bestRound.date).toLocaleDateString()} • {formatVsPar(stats.bestRound.scoreVsPar)}
-                </div>
-              )}
-            </div>
-            <div className="golf-card rounded-2xl p-5">
-              <div className="text-xs uppercase tracking-wider text-og-muted">Worst Round</div>
-              <div className="text-3xl font-semibold tabular-nums mt-1 text-og-danger">
-                {stats.worstRound ? stats.worstRound.totalScore : "—"}
-              </div>
-              {stats.worstRound && (
-                <div className="text-[10px] text-og-muted mt-1 truncate">
-                  {new Date(stats.worstRound.date).toLocaleDateString()} • {formatVsPar(stats.worstRound.scoreVsPar)}
-                </div>
-              )}
+            )}
+          </div>
+
+          <div className="mb-6" data-control="stats-hole-stats">
+            <h3 className="text-lg font-semibold px-1 mb-1">Hole stats</h3>
+            <p className="text-xs text-og-muted px-1 mb-3">
+              From Fast and Detailed rounds that saved putts, greens, and fairways. Older rounds without that data are left out of each stat.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <StatTile
+                label="Putts / round"
+                value={holeStats.puttsPerRound == null ? "—" : String(holeStats.puttsPerRound)}
+                sub={holeStats.puttsRounds ? coverageLabel(holeStats.puttsRounds) : "No putts saved yet"}
+                control="stats-putts-round"
+                help="putts"
+              />
+              <StatTile
+                label="Putts / hole"
+                value={holeStats.puttsPerHole == null ? "—" : String(holeStats.puttsPerHole)}
+                sub={holeStats.puttsHoles ? `${holeStats.puttsHoles} holes` : undefined}
+                control="stats-putts-hole"
+                help="putts"
+              />
+              <StatTile
+                label="3-putts"
+                value={holeStats.puttsHoles ? String(holeStats.threePutts) : "—"}
+                sub={
+                  holeStats.puttsHoles
+                    ? `${holeStats.threePutts} of ${holeStats.puttsHoles} holes · ${coverageLabel(holeStats.puttsRounds)}`
+                    : undefined
+                }
+                control="stats-3putts"
+              />
+              <StatTile
+                label="Greens"
+                value={holeStats.gir ? `${holeStats.gir.pct}%` : "—"}
+                sub={
+                  holeStats.gir
+                    ? `${holeStats.gir.num}/${holeStats.gir.den} holes · ${coverageLabel(holeStats.girRounds)}`
+                    : "No greens saved yet"
+                }
+                control="stats-gir"
+                help="greens"
+              />
+              <StatTile
+                label="Fairways"
+                value={holeStats.fir ? `${holeStats.fir.pct}%` : "—"}
+                sub={
+                  holeStats.fir
+                    ? `${holeStats.fir.num}/${holeStats.fir.den} par 4/5 · ${coverageLabel(holeStats.firRounds)}${
+                        holeStats.firMissLeft + holeStats.firMissRight > 0
+                          ? ` · Misses: ${holeStats.firMissLeft} left · ${holeStats.firMissRight} right`
+                          : ""
+                      }`
+                    : "No fairways saved yet"
+                }
+                control="stats-fir"
+                help="fairways"
+              />
+              <StatTile
+                label="Scramble"
+                value={holeStats.scramble ? `${holeStats.scramble.pct}%` : "—"}
+                sub={
+                  holeStats.scramble
+                    ? `${holeStats.scramble.num}/${holeStats.scramble.den} missed greens · ${coverageLabel(holeStats.scrambleRounds)}`
+                    : "Needs missed-green holes"
+                }
+                control="stats-scramble"
+                help="scramble"
+              />
+              <StatTile
+                label="Penalties / round"
+                value={holeStats.penaltiesPerRound == null ? "—" : String(holeStats.penaltiesPerRound)}
+                sub={holeStats.penaltyRounds ? coverageLabel(holeStats.penaltyRounds) : "No penalties saved yet"}
+                control="stats-penalties"
+                help="penalties"
+              />
+              <StatTile
+                label="Par 3 avg"
+                value={holeStats.par3Average == null ? "—" : String(holeStats.par3Average)}
+                sub={holeStats.par3Holes ? `${holeStats.par3Holes} holes` : undefined}
+                control="stats-par3"
+              />
+              <StatTile
+                label="Par 4 avg"
+                value={holeStats.par4Average == null ? "—" : String(holeStats.par4Average)}
+                sub={holeStats.par4Holes ? `${holeStats.par4Holes} holes` : undefined}
+                control="stats-par4"
+              />
+              <StatTile
+                label="Par 5 avg"
+                value={holeStats.par5Average == null ? "—" : String(holeStats.par5Average)}
+                sub={
+                  holeStats.parTypeRounds
+                    ? `${holeStats.par5Holes} holes · ${coverageLabel(holeStats.parTypeRounds)}`
+                    : undefined
+                }
+                control="stats-par5"
+              />
             </div>
           </div>
 
-          {/* WHS-style score record: last 20 differentials, which count, low index, caps */}
           <div className="golf-card rounded-3xl p-6 mb-6" data-control="whs-record">
             <h3 className="text-lg font-semibold">Score differentials</h3>
             {whs && counting && whs.records.length > 0 ? (
@@ -257,11 +484,13 @@ export function PlayerStatsView({
             )}
           </div>
 
-          {/* Handicap history chart */}
           <div className="golf-card rounded-3xl p-6">
             <div className="flex items-baseline justify-between mb-4 px-1">
               <div>
-                <h3 className="text-lg font-semibold">{OG_INDEX_LABEL} history</h3>
+                <h3 className="text-lg font-semibold inline-flex items-center gap-0.5">
+                  {OG_INDEX_LABEL} history
+                  <StatHelp stat="ogIndex" label="OG Index" />
+                </h3>
                 <p className="text-xs text-og-muted mt-0.5">
                   Current: <span className="font-semibold text-og-accent-text" data-control="stats-index">{selectedPlayer.handicap}</span>
                   <span className="text-og-muted tabular-nums" data-control="stats-index-pair"> · {indexPairLabel(selectedPlayer, whs?.records.length ?? 0)}</span>

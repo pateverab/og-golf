@@ -69,6 +69,9 @@ export interface Player {
   indexSource?: "whs" | "legacy";
   /** Which tee ratings apply by default (men's when absent). */
   gender?: TeeGender;
+  /** Optional; distances in this app are yards. */
+  handedness?: "left" | "right";
+  distanceUnit?: "yards" | "meters";
   updatedAt: string;
 }
 
@@ -77,9 +80,64 @@ export interface HoleScore {
   score: number; // Actual strokes taken
 }
 
+export type ScoringMode = "fast" | "detailed";
+export type HoleEntry = "fast" | "detailed" | "manual" | "voice" | "legacy";
+export type MissSide = "L" | "C" | "R";
+export type GirSource = "inferred" | "override" | "derived";
+export type PuttsSource = "default" | "entered";
+
+/** Per-hole stats saved at finish. Absent fields mean unknown, never guessed. */
+export interface HoleDetail {
+  holeNumber: number;
+  entry: HoleEntry;
+  putts?: number;
+  fir?: boolean;
+  gir?: boolean;
+  girSource?: GirSource;
+  penalties?: number;
+  pickedUp?: boolean;
+  shots?: ShotLog[];
+  /** Tee-shot miss side. `L` / `R` with `fir: false`. Absent on old boolean misses. */
+  teeMiss?: MissSide;
+  lostBalls?: number;
+  puttsSource?: PuttsSource;
+}
+
 export interface PlayerRoundScore {
   playerId: string;
   scores: HoleScore[]; // One entry per hole played
+  /** Per-hole Fast / Detailed stats. Absent on legacy rounds. */
+  details?: HoleDetail[];
+}
+
+/** Club identity is always `id`, never type+loft. Stored for later bag / GPS work. */
+export interface Club {
+  id: string;
+  type: string;
+  label: string;
+  loft?: number;
+  brand?: string;
+  model?: string;
+  shaft?: string;
+  flex?: string;
+  inBag: boolean;
+  carryManual?: number;
+  totalManual?: number;
+  source: "estimate" | "manual" | "tracked";
+}
+
+/** Uncommitted Fast-mode values for the hole currently being scored. */
+export interface FastHoleDraft {
+  score: number | null;
+  putts: number;
+  puttsSource: PuttsSource;
+  fir?: boolean;
+  /** Left / right miss when `fir` is false. Absent when Hit, blank, or an old Yes/No miss. */
+  teeMiss?: MissSide;
+  girOverride?: boolean;
+  penalties: number;
+  pickedUp?: boolean;
+  otherOpen?: boolean;
 }
 
 export type NineSide = "front" | "back";
@@ -103,6 +161,11 @@ export interface Round {
   startingHole?: 1 | 10;
   /** Tee played (snapshot). Absent = legacy round. */
   tee?: RoundTee;
+  /** Mode the round was started in. Absent = legacy (Detailed clicker). */
+  scoringMode?: ScoringMode;
+  /** Ended early. `completed` stays false so WHS / stats already exclude it. */
+  partial?: boolean;
+  endedAtHole?: number;
 }
 
 // Helper type for the live round in progress (not yet saved)
@@ -115,6 +178,12 @@ export interface ShotLog {
   stroke: number;
   lie?: Lie;
   penalty?: boolean;
+  clubId?: string;
+  lat?: number;
+  lng?: number;
+  accuracyM?: number;
+  ts?: string;
+  miss?: MissSide;
 }
 
 export interface ActiveRound {
@@ -132,6 +201,12 @@ export interface ActiveRound {
   startingHole: 1 | 10;
   /** Tee played (snapshot taken at round start). Absent = legacy round. */
   tee?: RoundTee;
+  /** Fast (default for new rounds) or Detailed clicker. Absent = Detailed. */
+  scoringMode?: ScoringMode;
+  /** Committed per-hole details while the round is in play. */
+  holeDetails?: Record<string, HoleDetail[]>;
+  /** Uncommitted Fast selections, restored on pause / resume. */
+  fastDrafts?: Record<string, Record<number, FastHoleDraft>>;
 }
 
 // For past round display + calculations

@@ -57,7 +57,6 @@ export function PlayerForm({
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="golf-input w-full rounded-xl px-4 py-3 text-lg"
-          placeholder="Patrick Aguilar"
           required
         />
       </div>
@@ -71,7 +70,6 @@ export function PlayerForm({
           value={nickname}
           onChange={(e) => setNickname(e.target.value)}
           className="golf-input w-full rounded-xl px-4 py-3"
-          placeholder="Pat"
         />
       </div>
 

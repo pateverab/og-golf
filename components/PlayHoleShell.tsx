@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { ActiveRound, Course, Lie, Player } from "@/lib/types";
+import type { ActiveRound, Course, FastHoleDraft, Lie, Player } from "@/lib/types";
+import { FastScorePanel, initialFastDraft, useCompactHoleScreen } from "@/components/FastScorePanel";
+import {
+  defaultFastDraft,
+  draftFromDetail,
+  getFastDraft,
+  getHoleDetail,
+  pickedUpScore,
+  scoringModeOf,
+} from "@/lib/scoring";
 import {
   getActiveTotalForPlayer,
   getActiveVsParForPlayer,
@@ -44,6 +53,9 @@ export interface PlayHoleShellProps {
   onUpdateScore: (playerId: string, score: number) => void;
   onAdjustScore: (playerId: string, delta: number) => void;
   onSetToPar: (playerId: string) => void;
+  onClearScore: (playerId: string) => void;
+  onFastDraft: (playerId: string, draft: FastHoleDraft) => void;
+  onFastCommit: (playerId: string) => boolean;
   onGoToHole: (hole: number) => void;
   /** Finish Round (Next on the last hole). */
   onFinish: () => void;
@@ -53,10 +65,15 @@ export interface PlayHoleShellProps {
   onRestart: () => void;
   /** Quit → Quit and delete (already confirmed in the modal). */
   onDelete: () => void;
+  canFinishPartial?: boolean;
+  holesPlayed?: number;
+  onFinishPartial?: () => void;
   /** Single-player mode: whose clicker/strip/Total this screen shows (Me). */
   focusPlayerId?: string | null;
   /** Strokes received on the current hole (tee'd rounds only); null/0 shows nothing. */
   strokesThisHole?: number | null;
+  /** Shown only when a localStorage write failed. */
+  storageWarning?: import("react").ReactNode;
 }
 
 function formatVsPar(vsPar: number): string {
@@ -97,13 +114,20 @@ export function PlayHoleShell({
   onUpdateScore,
   onAdjustScore,
   onSetToPar,
+  onClearScore,
+  onFastDraft,
+  onFastCommit,
   onGoToHole,
   onFinish,
   onPause,
   onRestart,
   onDelete,
+  canFinishPartial,
+  holesPlayed,
+  onFinishPartial,
   focusPlayerId,
   strokesThisHole,
+  storageWarning,
 }: PlayHoleShellProps) {
   usePlaySurfaceLock(true);
 
@@ -125,6 +149,7 @@ export function PlayHoleShell({
   const [selectedId, setSelectedId] = useState<string>(() => firstUnscored());
   const [cardOpen, setCardOpen] = useState(false);
   const [quitOpen, setQuitOpen] = useState(false);
+  const [manualRaw, setManualRaw] = useState("");
   // Cart lock: a UI shield only (scores untouched), persisted per round id.
   const [cartLocked, setCartLocked] = useState(false);
   useEffect(() => {
@@ -151,11 +176,26 @@ export function PlayHoleShell({
   const activePlayer = players.find((p) => p.id === activeId);
   const activeName = activePlayer?.name ?? "Player";
   const committed = scoreOn(activeId);
+  useEffect(() => {
+    setManualRaw(committed == null ? "" : String(committed));
+  }, [committed, currentHole, activeId]);
   const liveCount = getLiveStrokes(activeRound, activeId, currentHole);
   const showManual = manualScorePlayers.includes(activeId);
   const total = getActiveTotalForPlayer(activeRound, course, activeId);
   const vsPar = getActiveVsParForPlayer(activeRound, course, activeId);
   const holeShots = getShotLogForHole(activeRound, activeId, currentHole);
+  const scoringMode = scoringModeOf(activeRound);
+  const compact = useCompactHoleScreen();
+  const storedDraft = getFastDraft(activeRound, activeId, currentHole);
+  const storedDetail = getHoleDetail(activeRound, activeId, currentHole);
+  const fastDraft = storedDraft ?? draftFromDetail(storedDetail, committed, par);
+
+  useEffect(() => {
+    if (scoringMode !== "fast") return;
+    if (!storedDraft && committed === null) onFastDraft(activeId, defaultFastDraft(par));
+    // Persist the visible default so pause / resume restores par and 2 putts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentHole, activeId, scoringMode]);
 
   const handleHoleOut = () => {
     onHoleOut(activeId);
@@ -171,7 +211,12 @@ export function PlayHoleShell({
     if (holeIndex > 0) onGoToHole(holesInPlay[holeIndex - 1]);
   };
   const goNext = () => {
+    if (scoringMode === "fast") onFastCommit(activeId);
     if (holeIndex >= 0 && holeIndex < holesInPlay.length - 1) onGoToHole(holesInPlay[holeIndex + 1]);
+  };
+  const handleFinish = () => {
+    if (scoringMode === "fast") onFastCommit(activeId);
+    onFinish();
   };
 
   const handleRestart = () => {
@@ -187,7 +232,7 @@ export function PlayHoleShell({
       className="og-play-shell bg-og-bg text-og-text"
       data-play-root
     >
-      {/* Top bar: course, hole, par, Card, Quit */}
+      {/* Top bar: course, hole, par, Card, Pause */}
       <header className="flex-none w-full max-w-xl mx-auto px-3 pt-[clamp(4px,1dvh,10px)] pb-[clamp(4px,1dvh,8px)] flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-medium tracking-wider text-og-accent-text truncate">
@@ -239,11 +284,13 @@ export function PlayHoleShell({
           type="button"
           onClick={() => setQuitOpen(true)}
           data-control="quit"
-          className="shrink-0 h-[clamp(40px,6.5dvh,48px)] px-3 rounded-xl border-2 border-og-danger text-og-danger text-sm font-bold active:bg-og-danger/10"
+          className="shrink-0 h-[clamp(40px,6.5dvh,48px)] px-1.5 min-w-[48px] rounded-xl border-2 border-og-border bg-og-surface text-og-text text-sm font-bold active:bg-og-raised"
         >
-          Quit
+          Pause
         </button>
       </header>
+
+      {storageWarning && <div className="flex-none w-full max-w-xl mx-auto px-3 pb-1">{storageWarning}</div>}
 
       {/* Hole-summary strip for the selected player: 3 earlier holes + now, swipe for more, tap to jump. */}
       <HoleSummaryStrip
@@ -321,13 +368,16 @@ export function PlayHoleShell({
               <input
                 type="number"
                 inputMode="numeric"
-                value={committed ?? ""}
+                value={manualRaw}
                 onChange={(e) => {
-                  const val = parseInt(e.target.value);
+                  const raw = e.target.value;
+                  setManualRaw(raw);
+                  if (!raw.trim()) return;
+                  const val = parseInt(raw, 10);
                   if (!isNaN(val)) onUpdateScore(activeId, val);
                 }}
                 onBlur={(e) => {
-                  if (!e.target.value) onUpdateScore(activeId, par);
+                  if (!e.target.value.trim()) onClearScore(activeId);
                 }}
                 placeholder={String(par)}
                 aria-label="Hole score"
@@ -364,6 +414,21 @@ export function PlayHoleShell({
               )}
             </div>
           </div>
+        ) : scoringMode === "fast" ? (
+          <FastScorePanel
+            holeNumber={currentHole}
+            par={par}
+            compact={compact}
+            pickedUpMaxScore={pickedUpScore(par, strokesThisHole ?? null)}
+            draft={
+              fastDraft.pickedUp
+                ? { ...fastDraft, score: pickedUpScore(par, strokesThisHole ?? null) }
+                : fastDraft.score == null
+                  ? initialFastDraft(par, fastDraft)
+                  : fastDraft
+            }
+            onChange={(draft) => onFastDraft(activeId, draft)}
+          />
         ) : (
           <LiveStrokeClicker
             key={`${activeId}-${currentHole}`}
@@ -414,7 +479,7 @@ export function PlayHoleShell({
                   {formatVsPar(vsPar)}
                 </span>
               ) : null}
-              {liveCount > 0 && committed === null ? (
+              {scoringMode !== "fast" && liveCount > 0 && committed === null ? (
                 <span className="text-[10px] font-semibold tabular-nums text-og-total-sub whitespace-nowrap" data-control="total-live">
                   +{liveCount} this hole
                 </span>
@@ -425,11 +490,11 @@ export function PlayHoleShell({
         {isLastHole ? (
           <button
             type="button"
-            onClick={onFinish}
+            onClick={handleFinish}
             data-control="next"
             className="h-[clamp(48px,8dvh,64px)] rounded-2xl border-2 border-og-accent-line bg-og-accent text-og-on-accent text-base font-bold active:opacity-90 transition leading-tight"
           >
-            Finish Round
+            Finish round
           </button>
         ) : (
           <button
@@ -459,6 +524,16 @@ export function PlayHoleShell({
           setQuitOpen(false);
           onDelete();
         }}
+        canFinishPartial={canFinishPartial}
+        holesPlayed={holesPlayed}
+        onFinishPartial={
+          onFinishPartial
+            ? () => {
+                setQuitOpen(false);
+                onFinishPartial();
+              }
+            : undefined
+        }
       />
 
       {cartLocked && <CartLockOverlay onUnlock={unlockCart} />}

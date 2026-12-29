@@ -1,4 +1,4 @@
-import type { ActiveRound, Course, HoleScore, Player, Round, RoundConfig } from "@/lib/types";
+import type { ActiveRound, Course, HoleScore, Player, Round, RoundConfig, ScoringMode } from "@/lib/types";
 import { getHolesInPlay, normalizeRoundConfig } from "@/lib/calculations";
 
 /** localStorage key holding the id of the player who is "Me". */
@@ -98,7 +98,7 @@ export function createSinglePlayerRound(
   course: Course,
   meId: string,
   config: Partial<RoundConfig>,
-  opts: { id: string; now?: Date }
+  opts: { id: string; now?: Date; scoringMode?: ScoringMode }
 ): { round: ActiveRound; firstHole: number } {
   const roundConfig = normalizeRoundConfig(course, config);
   const scores: Record<string, HoleScore[]> = { [meId]: [] };
@@ -111,6 +111,7 @@ export function createSinglePlayerRound(
     roundLength: roundConfig.roundLength,
     nineSide: roundConfig.nineSide,
     startingHole: roundConfig.startingHole,
+    scoringMode: opts.scoringMode ?? "fast",
   };
   const holes = getHolesInPlay(course, round);
   return { round, firstHole: holes[0] ?? 1 };

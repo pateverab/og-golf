@@ -14,14 +14,18 @@ export interface QuitRoundModalProps {
   onSaveForLater: () => void;
   onRestart: () => void;
   onDelete: () => void;
+  /** Shown when at least 1 hole is scored and the round is incomplete. */
+  canFinishPartial?: boolean;
+  holesPlayed?: number;
+  onFinishPartial?: () => void;
 }
 
 /**
- * "Quit this round?" — Save and continue later / Start this round again /
- * Quit and delete. Destructive choices need a second, in-modal confirm step
- * (with Back); Cancel, ×, Escape, or a tap outside change nothing. Sized to
- * fit a 375x553 viewport with no scroller, and the backdrop never pans the
- * page behind it.
+ * "Leave this round?" — Save & finish later / Finish now (partial) /
+ * Start this round again / Quit and delete. Destructive choices need a
+ * second, in-modal confirm step (with Back); Cancel, ×, Escape, or a tap
+ * outside change nothing. Sized to fit a 375x553 viewport with no scroller,
+ * and the backdrop never pans the page behind it.
  */
 export function QuitRoundModal({
   open,
@@ -32,6 +36,9 @@ export function QuitRoundModal({
   onSaveForLater,
   onRestart,
   onDelete,
+  canFinishPartial = false,
+  holesPlayed = 0,
+  onFinishPartial,
 }: QuitRoundModalProps) {
   const [step, setStep] = useState<Step>("choose");
 
@@ -50,12 +57,15 @@ export function QuitRoundModal({
 
   if (!open) return null;
 
-  const bigBtn =
-    "w-full min-h-[clamp(52px,9dvh,64px)] rounded-2xl px-4 py-2 text-left flex flex-col justify-center transition active:scale-[0.985]";
+  const compact = canFinishPartial;
+  const bigBtn = compact
+    ? "w-full min-h-[clamp(44px,7.4dvh,56px)] rounded-2xl px-4 py-1.5 text-left flex flex-col justify-center transition active:scale-[0.985]"
+    : "w-full min-h-[clamp(52px,9dvh,64px)] rounded-2xl px-4 py-2 text-left flex flex-col justify-center transition active:scale-[0.985]";
   const redConfirm =
     "w-full h-[clamp(52px,9dvh,64px)] rounded-2xl bg-og-danger text-og-on-danger text-lg font-bold active:bg-og-danger/85 transition";
   const backBtn =
-    "w-full h-[clamp(48px,8dvh,56px)] rounded-2xl border-2 border-og-border text-og-accent-text text-base font-semibold active:bg-og-accent/10";
+    "w-full h-[clamp(44px,8dvh,56px)] rounded-2xl border-2 border-og-border text-og-accent-text text-base font-semibold active:bg-og-accent/10";
+  const titleClass = compact ? "text-base font-bold leading-tight" : "text-lg font-bold leading-tight";
 
   return (
     <div
@@ -69,13 +79,13 @@ export function QuitRoundModal({
         aria-labelledby="og-quit-title"
         data-control="quit-modal"
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-hidden rounded-3xl border border-og-border bg-og-surface text-og-text shadow-2xl p-[clamp(14px,2.6dvh,22px)] flex flex-col gap-[clamp(8px,1.5dvh,12px)]"
+        className="w-full max-w-md max-h-[calc(100dvh-16px)] overflow-hidden rounded-3xl border border-og-border bg-og-surface text-og-text shadow-2xl p-[clamp(12px,2.2dvh,22px)] flex flex-col gap-[clamp(6px,1.2dvh,12px)]"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="og-quit-title" className="text-xl font-semibold leading-tight">
               {step === "choose"
-                ? "Quit this round?"
+                ? "Leave this round?"
                 : step === "restart"
                   ? "Start this round again?"
                   : "Quit and delete?"}
@@ -103,16 +113,29 @@ export function QuitRoundModal({
               data-control="quit-save"
               className={`${bigBtn} bg-og-accent text-og-on-accent`}
             >
-              <span className="text-lg font-bold leading-tight">Save and continue later</span>
-              <span className="text-xs opacity-80">Keeps every score · resume from Home</span>
+              <span className={titleClass}>Save &amp; finish later</span>
+              <span className="text-xs opacity-80">Keeps every score · resume from Home or Rounds</span>
             </button>
+            {canFinishPartial && onFinishPartial && (
+              <button
+                type="button"
+                onClick={onFinishPartial}
+                data-control="quit-finish-now"
+                className={`${bigBtn} border-2 border-og-accent-line text-og-accent-text active:bg-og-accent/10`}
+              >
+                <span className={titleClass}>Finish now (save holes played)</span>
+                <span className="text-xs opacity-80">
+                  Saves {holesPlayed} hole{holesPlayed === 1 ? "" : "s"} as partial · not counted in averages or index
+                </span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setStep("restart")}
               data-control="quit-restart"
               className={`${bigBtn} border-2 border-og-danger text-og-danger active:bg-og-danger/10`}
             >
-              <span className="text-lg font-bold leading-tight">Start this round again</span>
+              <span className={titleClass}>Start this round again</span>
               <span className="text-xs opacity-80">Clears scores · same course and players</span>
             </button>
             <button
@@ -121,7 +144,7 @@ export function QuitRoundModal({
               data-control="quit-delete"
               className={`${bigBtn} border-2 border-og-danger bg-og-danger/10 text-og-danger active:bg-og-danger/20`}
             >
-              <span className="text-lg font-bold leading-tight">Quit and delete</span>
+              <span className={titleClass}>Quit and delete</span>
               <span className="text-xs opacity-80">Removes this round · cannot be undone</span>
             </button>
             <button type="button" onClick={onClose} data-control="quit-cancel" className={backBtn}>

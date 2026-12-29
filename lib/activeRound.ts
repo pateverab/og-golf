@@ -34,6 +34,22 @@ export function withUpdatedHoleScore(
   };
 }
 
+/** Remove a committed hole score (empty manual entry). Leaves the hole unscored. */
+export function withClearedHoleScore(
+  round: ActiveRound,
+  playerId: string,
+  holeNumber: number
+): ActiveRound {
+  const playerScores = (round.scores[playerId] || []).filter((s) => s.holeNumber !== holeNumber);
+  return {
+    ...round,
+    scores: {
+      ...round.scores,
+      [playerId]: playerScores,
+    },
+  };
+}
+
 export function getPlayerScoreOnHole(
   round: ActiveRound,
   playerId: string,
@@ -187,6 +203,16 @@ export function getShotLogForHole(
   return (round.shotLog?.[playerId] || []).filter((s) => s.holeNumber === holeNumber);
 }
 
+/** Drop the lie log for one hole (manual edit). Other holes stay. */
+export function withClearedShotLogForHole(
+  round: ActiveRound,
+  playerId: string,
+  holeNumber: number
+): ActiveRound {
+  const logs = (round.shotLog?.[playerId] || []).filter((s) => s.holeNumber !== holeNumber);
+  return withPlayerShotLog(round, playerId, logs);
+}
+
 /**
  * +1 stroke (or penalty). Appends optional lie / penalty to shotLog.
  * Does not write HoleScore.
@@ -282,6 +308,8 @@ export function withRestartedRound(
   const next: ActiveRound = { ...round, scores };
   delete next.liveStrokes;
   delete next.shotLog;
+  delete next.holeDetails;
+  delete next.fastDrafts;
   return { round: next, currentHole: getStartingHoleForRound(course, round) };
 }
 

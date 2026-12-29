@@ -13,6 +13,8 @@ import {
   indexFromDifferentials,
   netDoubleBogey,
   nineHoleCourseHandicap,
+  playedToToday,
+  recapNetFigures,
   round1,
   scoreDifferential,
   strokesReceived,
@@ -248,5 +250,85 @@ describe("stored player index (mixed legacy + WHS)", () => {
     expect(once[0].startingHandicap).toBe(12.3); // old value never lost
     expect(once[0].handicap).toBe(18);
     expect(recalculateAllHandicaps(once, rs, [course])).toBe(once);
+  });
+});
+
+describe("playedToToday", () => {
+  it("returns the 18-hole score differential from existing WHS helpers", () => {
+    const r = round(all(5), { d: 1 });
+    const played = playedToToday({
+      round: r,
+      course,
+      playerScore: r.playerScores[0],
+      indexBefore: null,
+    });
+    // par+5 never binds on a bogey; AGS 90, rating 70, slope 113 → 20.0
+    expect(played).toEqual({ value: 20, kind: "18", caption: "18-hole score differential" });
+  });
+
+  it("uses 9 + expected when an Index exists, else labels the 9-hole differential", () => {
+    const nine = round(all(5, 9), { d: 4 });
+    const withIndex = playedToToday({
+      round: nine,
+      course,
+      playerScore: nine.playerScores[0],
+      indexBefore: 18,
+    });
+    expect(withIndex?.kind).toBe("9+expected");
+    expect(withIndex?.caption).toBe("9 holes + expected");
+    expect(withIndex?.value).toBe(round1(45 - 35 + expectedNineHoleDifferential(18)));
+
+    const noIndex = playedToToday({
+      round: nine,
+      course,
+      playerScore: nine.playerScores[0],
+      indexBefore: null,
+    });
+    expect(noIndex).toEqual({ value: 10, kind: "9", caption: "9-hole differential" });
+  });
+
+  it("computes true net from the index at round start and a separate handicap score", () => {
+    const r = round(all(5), { d: 1 });
+    r.tee = { ...tee, indexAtStart: 18 };
+    const figures = recapNetFigures({ round: r, course, playerScore: r.playerScores[0] });
+    // CH = 18 + (70 − 72) = 16; gross 90; net 74. Index present → NDB caps, all bogeys stay 90.
+    expect(figures.courseHandicap).toBe(16);
+    expect(figures.net).toBe(74);
+    expect(figures.handicapScore).toBe(90);
+  });
+
+  it("shows net as missing without an index or tee, and still caps handicap score at par + 5", () => {
+    const noTee = round(all(5), { d: 1, tee: null });
+    expect(recapNetFigures({ round: noTee, course, playerScore: noTee.playerScores[0] })).toEqual({
+      net: null,
+      handicapScore: 90,
+      courseHandicap: null,
+    });
+    const noIndex = round([...all(5, 17), 12], { d: 2 });
+    const figures = recapNetFigures({ round: noIndex, course, playerScore: noIndex.playerScores[0] });
+    expect(figures.net).toBeNull();
+    expect(figures.handicapScore).toBe(94); // hole 18 capped at par+5 = 9
+  });
+
+  it("uses the 9-hole course handicap for net", () => {
+    const nine = round(all(5, 9), { d: 4 });
+    nine.tee = { ...tee, indexAtStart: 18 };
+    const figures = recapNetFigures({ round: nine, course, playerScore: nine.playerScores[0] });
+    // 9-hole CH = round(9 + (35 − 36)) = 8; gross 45; net 37
+    expect(figures.courseHandicap).toBe(8);
+    expect(figures.net).toBe(37);
+    expect(figures.handicapScore).toBe(45);
+  });
+
+  it("omits the figure when the round has no tee rating or slope", () => {
+    const legacy = round(all(5), { d: 1, tee: null });
+    expect(
+      playedToToday({
+        round: legacy,
+        course,
+        playerScore: legacy.playerScores[0],
+        indexBefore: 18,
+      })
+    ).toBeNull();
   });
 });

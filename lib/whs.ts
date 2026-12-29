@@ -25,7 +25,7 @@
  * reduction, committee adjustments, Index at the start of day vs. per round (we update after
  * every round).
  */
-import type { Course, Round, RoundTee } from "./types";
+import type { Course, PlayerRoundScore, Round, RoundTee } from "./types";
 import { getHolesInPlay } from "./calculations";
 
 export const WHS_MAX_INDEX = 54.0;
@@ -339,6 +339,120 @@ export function strokesOnHole(
     ? nineHoleCourseHandicap(index, round.tee.slope, round.tee.rating / 2, par)
     : courseHandicap(index, round.tee.slope, round.tee.rating, round.tee.par);
   return strokesReceived(ch, allocationRanks(holes.map((h) => h?.strokeIndex)))[pos];
+}
+
+export interface PlayedToToday {
+  value: number;
+  /** 18-hole differential, 9 + expected, or a lone 9-hole differential. */
+  kind: "18" | "9+expected" | "9";
+  caption: string;
+}
+
+/**
+ * Display-only "played to" figure for a finished round. Uses the same
+ * adjusted-gross and differential helpers as the Index; does not change WHS math.
+ * Omit when the round has no tee rating/slope or is missing a hole in play.
+ */
+export function playedToToday(args: {
+  round: Round;
+  course: Course;
+  playerScore: PlayerRoundScore;
+  /** WHS Index before this round; null = no Index yet (par + 5 caps). */
+  indexBefore: number | null;
+}): PlayedToToday | null {
+  const { round, course, playerScore, indexBefore } = args;
+  const tee = round.tee;
+  if (!tee || !Number.isFinite(tee.rating) || !Number.isFinite(tee.slope) || tee.slope === 0) {
+    return null;
+  }
+  const inPlay = getHolesInPlay(course, round);
+  if (inPlay.length === 0) return null;
+  const holes: PlayedHole[] = [];
+  for (const n of inPlay) {
+    const s = playerScore.scores.find((x) => x.holeNumber === n);
+    const h = course.holes.find((x) => x.number === n);
+    if (!s || !h) return null;
+    holes.push({ par: h.par, score: s.score, strokeIndex: h.strokeIndex });
+  }
+  const nine = inPlay.length <= 9;
+  const par = holes.reduce((sum, h) => sum + h.par, 0);
+  if (!nine) {
+    const ch = indexBefore === null ? null : courseHandicap(indexBefore, tee.slope, tee.rating, tee.par);
+    const ags = adjustedGrossScore(holes, ch);
+    return {
+      value: scoreDifferential(ags, tee.rating, tee.slope),
+      kind: "18",
+      caption: "18-hole score differential",
+    };
+  }
+  const rating9 = tee.rating / 2;
+  if (indexBefore !== null) {
+    const ch = nineHoleCourseHandicap(indexBefore, tee.slope, rating9, par);
+    const ags = adjustedGrossScore(holes, ch);
+    const nineDiff = (113 / tee.slope) * (ags - rating9);
+    return {
+      value: round1(nineDiff + expectedNineHoleDifferential(indexBefore)),
+      kind: "9+expected",
+      caption: "9 holes + expected",
+    };
+  }
+  const ags = adjustedGrossScore(holes, null);
+  return {
+    value: round1((113 / tee.slope) * (ags - rating9)),
+    kind: "9",
+    caption: "9-hole differential",
+  };
+}
+
+export interface RecapNetFigures {
+  /** Gross minus course handicap. Null when tee or index-at-start is missing, or holes are incomplete. */
+  net: number | null;
+  /** Adjusted gross: NDB with an index, par + 5 without. Null when holes are incomplete. */
+  handicapScore: number | null;
+  courseHandicap: number | null;
+}
+
+/**
+ * Display figures for Round Complete. Net uses the OG Index snapshotted at
+ * round start. Handicap score uses the same adjusted-gross helper as WHS.
+ * Does not change WHS math.
+ */
+export function recapNetFigures(args: {
+  round: Round;
+  course: Course;
+  playerScore: PlayerRoundScore;
+}): RecapNetFigures {
+  const { round, course, playerScore } = args;
+  const inPlay = getHolesInPlay(course, round);
+  const holes: PlayedHole[] = [];
+  for (const n of inPlay) {
+    const s = playerScore.scores.find((x) => x.holeNumber === n);
+    const h = course.holes.find((x) => x.number === n);
+    if (!s || !h) return { net: null, handicapScore: null, courseHandicap: null };
+    holes.push({ par: h.par, score: s.score, strokeIndex: h.strokeIndex });
+  }
+  if (holes.length === 0) return { net: null, handicapScore: null, courseHandicap: null };
+
+  const tee = round.tee;
+  const index = tee?.indexAtStart;
+  const hasIndex = index != null && Number.isFinite(index);
+  const hasTee = Boolean(tee && Number.isFinite(tee.rating) && Number.isFinite(tee.slope) && tee.slope !== 0);
+  const nine = inPlay.length <= 9;
+  const par = holes.reduce((sum, h) => sum + h.par, 0);
+  const gross = holes.reduce((sum, h) => sum + h.score, 0);
+
+  let ch: number | null = null;
+  if (hasTee && hasIndex && tee) {
+    ch = nine
+      ? nineHoleCourseHandicap(index, tee.slope, tee.rating / 2, par)
+      : courseHandicap(index, tee.slope, tee.rating, tee.par);
+  }
+
+  return {
+    net: ch == null ? null : gross - ch,
+    handicapScore: adjustedGrossScore(holes, ch),
+    courseHandicap: ch,
+  };
 }
 
 export const OG_INDEX_LABEL = "OG Index (WHS-style, unofficial)";
