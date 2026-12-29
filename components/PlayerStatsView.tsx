@@ -487,7 +487,10 @@ export function PlayerStatsView({
           <div className="golf-card rounded-3xl p-6">
             <div className="flex items-baseline justify-between mb-4 px-1">
               <div>
-                <h3 className="text-lg font-semibold">{OG_INDEX_LABEL} history</h3>
+                <h3 className="text-lg font-semibold inline-flex items-center gap-0.5">
+                  {OG_INDEX_LABEL} history
+                  <StatHelp stat="ogIndex" label="OG Index" />
+                </h3>
                 <p className="text-xs text-og-muted mt-0.5">
                   Current: <span className="font-semibold text-og-accent-text" data-control="stats-index">{selectedPlayer.handicap}</span>
                   <span className="text-og-muted tabular-nums" data-control="stats-index-pair"> · {indexPairLabel(selectedPlayer, whs?.records.length ?? 0)}</span>

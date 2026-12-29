@@ -6,7 +6,10 @@ export const STAT_HELP = {
   scramble: "Holes where you missed the green in regulation but still made par or better.",
   penalties: "Extra strokes from balls in the water, out of bounds, or lost.",
   net: "Your score minus your handicap strokes.",
-  handicapScore: "Your score with very bad holes capped; this is what counts for your OG Index.",
+  handicapScore:
+    "Your score for handicap purposes. Any really bad hole is capped at net double bogey (par + 2 + your handicap strokes on that hole). This is the score used to calculate your OG Index.",
+  ogIndex:
+    "Calculated the same way as an official World Handicap System index (best 8 of your last 20 rounds), but unofficial because it isn't posted through a golf federation.",
   gross: "All strokes taken, including penalties.",
 } as const;
 
