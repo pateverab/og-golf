@@ -24,7 +24,7 @@ import { snapshotPreWhsBackup } from "@/lib/backup";
 
 /**
  * Owns OG Golf domain data + localStorage hydrate/persist.
- * UI chrome (tabs, modals, install CTA) stays in app/page.tsx.
+ * UI chrome (tabs, modals, install CTA) lives in useGolfApp and the screen components.
  */
 export function useGolfStore() {
   const [courses, setCourses] = useState<Course[]>([]);

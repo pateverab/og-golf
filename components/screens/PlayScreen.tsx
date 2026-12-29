@@ -1,0 +1,82 @@
+"use client";
+
+import { PlayHoleShell } from "@/components/PlayHoleShell";
+import { StorageWarning } from "@/components/StorageWarning";
+import { focusPlayerIdForRound } from "@/lib/me";
+import { holeParFor, strokesThisHoleForRound } from "@/lib/roundFlow";
+import type { GolfApp } from "@/hooks/useGolfApp";
+
+export function PlayScreen({ app }: { app: GolfApp }) {
+  const {
+    activeRound,
+    currentCourseForActiveRound,
+    players,
+    currentHole,
+    activeHolesInPlay,
+    activeRoundFormatLabel,
+    manualScorePlayers,
+    setManualScorePlayers,
+    incrementLiveStroke,
+    decrementLiveStroke,
+    penaltyLiveStroke,
+    holeOutLiveStroke,
+    updateScore,
+    adjustScore,
+    setScoreToPar,
+    setCurrentHole,
+    saveActiveRound,
+    pauseActiveRound,
+    restartActiveRound,
+    deleteActiveRound,
+    meId,
+    storageSaveFailed,
+    backupNow,
+    rounds,
+    courses,
+  } = app;
+
+  if (!activeRound || !currentCourseForActiveRound) return null;
+
+    return (
+      <PlayHoleShell
+        activeRound={activeRound}
+        course={currentCourseForActiveRound}
+        players={players}
+        currentHole={currentHole}
+        holesInPlay={activeHolesInPlay}
+        formatLabel={activeRoundFormatLabel}
+        manualScorePlayers={manualScorePlayers}
+        onSetManual={(playerId, manual) =>
+          setManualScorePlayers((prev) =>
+            manual
+              ? prev.includes(playerId)
+                ? prev
+                : [...prev, playerId]
+              : prev.filter((id) => id !== playerId)
+          )
+        }
+        onIncrement={(playerId, lie) => incrementLiveStroke(playerId, currentHole, lie)}
+        onDecrement={(playerId) => decrementLiveStroke(playerId, currentHole)}
+        onPenalty={(playerId, lie) => penaltyLiveStroke(playerId, currentHole, lie)}
+        onHoleOut={(playerId) => holeOutLiveStroke(playerId, currentHole)}
+        onUpdateScore={(playerId, score) => updateScore(playerId, currentHole, score)}
+        onAdjustScore={(playerId, delta) => adjustScore(playerId, currentHole, delta)}
+        onSetToPar={(playerId) => setScoreToPar(playerId, currentHole, holeParFor(currentCourseForActiveRound, currentHole))}
+        onGoToHole={(hole) => setCurrentHole(hole)}
+        onFinish={() => saveActiveRound(true)}
+        onPause={pauseActiveRound}
+        onRestart={restartActiveRound}
+        onDelete={deleteActiveRound}
+        focusPlayerId={focusPlayerIdForRound(activeRound, meId)}
+        storageWarning={storageSaveFailed ? <StorageWarning compact onBackup={backupNow} /> : undefined}
+        strokesThisHole={strokesThisHoleForRound({
+          activeRound,
+          course: currentCourseForActiveRound,
+          currentHole,
+          meId,
+          rounds,
+          courses,
+        })}
+      />
+    );
+}
