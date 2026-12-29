@@ -75,7 +75,7 @@ export function QuitRoundModal({
           <div className="min-w-0">
             <h2 id="og-quit-title" className="text-xl font-semibold leading-tight">
               {step === "choose"
-                ? "Quit this round?"
+                ? "Leave this round?"
                 : step === "restart"
                   ? "Start this round again?"
                   : "Quit and delete?"}
@@ -103,8 +103,8 @@ export function QuitRoundModal({
               data-control="quit-save"
               className={`${bigBtn} bg-og-accent text-og-on-accent`}
             >
-              <span className="text-lg font-bold leading-tight">Save and continue later</span>
-              <span className="text-xs opacity-80">Keeps every score · resume from Home</span>
+              <span className="text-lg font-bold leading-tight">Save &amp; finish later</span>
+              <span className="text-xs opacity-80">Keeps every score · resume from Home or Rounds</span>
             </button>
             <button
               type="button"

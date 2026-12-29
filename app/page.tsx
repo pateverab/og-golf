@@ -42,6 +42,7 @@ import {
   playerUsesStartingHandicap,
 } from "@/lib/calculations";
 import { Modal } from "@/components/Modal";
+import { StorageWarning } from "@/components/StorageWarning";
 import { CourseForm } from "@/components/CourseForm";
 import { PlayerForm } from "@/components/PlayerForm";
 import { PlayerDetailModal } from "@/components/PlayerDetailModal";
@@ -61,7 +62,17 @@ import {
   strokesOnHole,
   whsIndexBefore,
 } from "@/lib/whs";
-import { markPreWhsBackupDone, preWhsBackupPending, readPreWhsBackup, saveJsonFile } from "@/lib/backup";
+import {
+  buildBackup,
+  markPreWhsBackupDone,
+  preWhsBackupPending,
+  preserveActiveCourse,
+  preserveActivePlayers,
+  readPreWhsBackup,
+  resolveImportedActiveRound,
+  saveJsonFile,
+  withActiveRound,
+} from "@/lib/backup";
 import {
   formatTeeLabel,
   migrateCourses,
@@ -102,7 +113,16 @@ export default function GolfScoreTracker() {
     restoredActiveRound,
     roundPaused,
     setRoundPaused,
+    storageSaveFailed,
+    persistPausedRound,
   } = useGolfStore();
+
+  const [savedToast, setSavedToast] = useState(false);
+  useEffect(() => {
+    if (!savedToast) return;
+    const timer = window.setTimeout(() => setSavedToast(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [savedToast]);
 
   // UI state
   const [activeTab, setActiveTab] = useState<"home" | "rounds" | "stats">("home");
@@ -596,12 +616,15 @@ export default function GolfScoreTracker() {
    *  to history or stats) and park it on Home behind the resume banner. */
   const pauseActiveRound = () => {
     if (!activeRound) return;
+    const ok = persistPausedRound({ round: activeRound, currentHole });
+    setSavedToast(ok);
     setRoundPaused(true);
     setManualScorePlayers([]);
     setActiveTab("home");
   };
 
   const resumePausedRound = () => {
+    setSavedToast(false);
     setHomeQuitOpen(false);
     setRoundPaused(false);
   };
@@ -704,13 +727,14 @@ export default function GolfScoreTracker() {
 
   // ==================== BACKUP & RESTORE ====================
   const exportBackup = () => {
-    const backup = {
-      courses,
-      players,
-      rounds,
-      exportDate: new Date().toISOString(),
-      version: "1.0"
-    };
+    const backup = withActiveRound(
+      buildBackup(courses, players, rounds),
+      activeRound
+        ? roundPaused
+          ? { round: activeRound, currentHole, paused: true }
+          : { round: activeRound, currentHole }
+        : null
+    );
 
     const dataStr = JSON.stringify(backup, null, 2);
     const dataUri = 'data:application/json;charset=utf-8,' + encodeURIComponent(dataStr);
@@ -739,6 +763,20 @@ export default function GolfScoreTracker() {
     alert(`✅ ${getTestDataSuccessMessage()}`);
   };
 
+  const backupNow = async () => {
+    try {
+      const backup = withActiveRound(
+        buildBackup(courses, players, rounds),
+        activeRound
+          ? { round: activeRound, currentHole, ...(roundPaused ? { paused: true } : {}) }
+          : null
+      );
+      await saveJsonFile("og-golf-backup-" + new Date().toISOString().slice(0, 10) + ".json", backup);
+    } catch {
+      alert("Could not export the backup. Please try again.");
+    }
+  };
+
   const importBackup = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -756,12 +794,43 @@ export default function GolfScoreTracker() {
           return;
         }
 
-        // Old backups have no tees / stroke indexes: seed known courses the same way as on load.
-        if (backup.courses) setCourses(migrateCourses(backup.courses).courses);
-        if (backup.players) setPlayers(backup.players);
-        if (backup.rounds) setRounds(backup.rounds);
+        // Validate the in-progress round before applying any part of the import.
+        const currentActive = activeRound
+          ? { round: activeRound, currentHole, ...(roundPaused ? { paused: true } : {}) }
+          : null;
+        const importedCourses = backup.courses
+          ? preserveActiveCourse(migrateCourses(backup.courses).courses, courses, activeRound)
+          : null;
+        const decision = resolveImportedActiveRound(
+          backup.activeRound,
+          currentActive,
+          importedCourses ?? courses
+        );
+        const importedPlayers = backup.players
+          ? preserveActivePlayers(backup.players, players, activeRound)
+          : null;
 
-        alert("✅ Backup imported successfully!");
+        // Old backups have no tees / stroke indexes: seed known courses the same way as on load.
+        if (importedCourses) setCourses(importedCourses);
+        if (importedPlayers) setPlayers(importedPlayers);
+        if (backup.rounds) setRounds(backup.rounds);
+        let restoreSaved = true;
+        if (decision.restore) {
+          restoreSaved = persistPausedRound(decision.restore);
+          clearCartLock();
+          setActiveRound(decision.restore.round);
+          setCurrentHole(decision.restore.currentHole);
+          setRoundPaused(true);
+          setManualScorePlayers([]);
+          setViewingRoundId(null);
+          setActiveTab("home");
+        }
+
+        if (!restoreSaved || storageSaveFailed) {
+          alert("Backup loaded, but it could not be saved on this phone. Export a backup to keep a copy.");
+        } else {
+          alert("✅ Backup imported successfully!" + (decision.message ? "\n\n" + decision.message : ""));
+        }
         e.target.value = "";
       } catch (err) {
         alert("❌ Invalid backup file");
@@ -871,6 +940,7 @@ export default function GolfScoreTracker() {
         onRestart={restartActiveRound}
         onDelete={deleteActiveRound}
         focusPlayerId={focusPlayerIdForRound(activeRound, meId)}
+        storageWarning={storageSaveFailed ? <StorageWarning compact onBackup={backupNow} /> : undefined}
         strokesThisHole={(() => {
           if (!activeRound.tee) return null; // legacy / no-tee round: nothing shown
           const focus = focusPlayerIdForRound(activeRound, meId);
@@ -898,12 +968,14 @@ export default function GolfScoreTracker() {
             </div>
           </div>
 
-          <div className="hidden sm:block sm:order-2">
-            <div className="saved-indicator">
-              <span className="inline-block w-1.5 h-1.5 bg-og-success rounded-full animate-pulse" />
-              Saved locally
+          {!storageSaveFailed && (
+            <div className="hidden sm:block sm:order-2">
+              <div className="saved-indicator">
+                <span className="inline-block w-1.5 h-1.5 bg-og-success rounded-full animate-pulse" />
+                Saved locally
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Clubhouse / Sunlight: next to the logo on phones, at the end of the row on wider screens. */}
           <div className="order-2 sm:order-4">
@@ -934,6 +1006,21 @@ export default function GolfScoreTracker() {
       </header>
 
       <div className="max-w-4xl mx-auto px-5 pt-6">
+        {storageSaveFailed && (
+          <div className="mb-6">
+            <StorageWarning onBackup={backupNow} />
+          </div>
+        )}
+        {savedToast && !storageSaveFailed && activeTab === "home" && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-control="saved-toast"
+            className="fixed left-1/2 -translate-x-1/2 bottom-[max(20px,env(safe-area-inset-bottom))] z-50 w-[calc(100%-32px)] max-w-md rounded-2xl border-2 border-og-accent-line bg-og-surface text-og-text px-4 py-3 text-center text-sm font-semibold shadow-xl pointer-events-none"
+          >
+            Round saved — tap Resume to keep playing
+          </div>
+        )}
                 {/* Install on iPhone — only when iOS Safari and not already standalone */}
         {showInstallButton && (
           <button
@@ -949,14 +1036,14 @@ export default function GolfScoreTracker() {
           </button>
         )}
         {/* ========== RESUME BANNER (round saved for later) ========== */}
-        {activeRound && roundPaused && (
+        {activeRound && roundPaused && activeTab !== "rounds" && (
           <div
             data-control="resume-banner"
             className="golf-card rounded-3xl p-5 mb-6 border-2 border-og-accent-line"
           >
             <div className="flex items-center gap-2 text-[11px] tracking-[2px] font-semibold text-og-accent-text">
               <span className="inline-block w-2 h-2 bg-og-live rounded-full" aria-hidden="true" />
-              SAVED FOR LATER
+              {storageSaveFailed ? "ROUND IN PROGRESS" : "SAVED FOR LATER"}
             </div>
             <div className="mt-1 text-lg font-semibold leading-snug" data-control="resume-banner-text">
               Round in progress at {currentCourseForActiveRound?.name ?? "Unknown course"} · Hole {currentHole}
@@ -1282,6 +1369,31 @@ export default function GolfScoreTracker() {
         {activeTab === "rounds" && (
           <div>
             <h2 className="text-2xl font-semibold mb-4 px-1">Round History</h2>
+
+            {activeRound && roundPaused && (
+              <div
+                data-control="rounds-saved-round"
+                className="golf-card rounded-2xl p-5 mb-3 border-2 border-og-accent-line"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0 flex-1 basis-40 font-semibold leading-snug break-words">
+                    Saved round · {currentCourseForActiveRound?.name ?? "Unknown course"} · Hole {currentHole}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewingRoundId(null);
+                      resumePausedRound();
+                    }}
+                    disabled={!currentCourseForActiveRound}
+                    data-control="rounds-resume"
+                    className="golf-btn px-5 py-3 rounded-xl font-bold disabled:opacity-40"
+                  >
+                    ▶ Resume
+                  </button>
+                </div>
+              </div>
+            )}
 
             {rounds.length === 0 && (
               <div className="golf-card p-10 text-center rounded-3xl text-og-muted">

@@ -57,6 +57,8 @@ export interface PlayHoleShellProps {
   focusPlayerId?: string | null;
   /** Strokes received on the current hole (tee'd rounds only); null/0 shows nothing. */
   strokesThisHole?: number | null;
+  /** Shown only when a localStorage write failed. */
+  storageWarning?: import("react").ReactNode;
 }
 
 function formatVsPar(vsPar: number): string {
@@ -104,6 +106,7 @@ export function PlayHoleShell({
   onDelete,
   focusPlayerId,
   strokesThisHole,
+  storageWarning,
 }: PlayHoleShellProps) {
   usePlaySurfaceLock(true);
 
@@ -239,11 +242,13 @@ export function PlayHoleShell({
           type="button"
           onClick={() => setQuitOpen(true)}
           data-control="quit"
-          className="shrink-0 h-[clamp(40px,6.5dvh,48px)] px-3 rounded-xl border-2 border-og-danger text-og-danger text-sm font-bold active:bg-og-danger/10"
+          className="shrink-0 h-[clamp(40px,6.5dvh,48px)] px-1.5 min-w-[48px] rounded-xl border-2 border-og-border bg-og-surface text-og-text text-sm font-bold active:bg-og-raised"
         >
-          Quit
+          Pause
         </button>
       </header>
+
+      {storageWarning && <div className="flex-none w-full max-w-xl mx-auto px-3 pb-1">{storageWarning}</div>}
 
       {/* Hole-summary strip for the selected player: 3 earlier holes + now, swipe for more, tap to jump. */}
       <HoleSummaryStrip

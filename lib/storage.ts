@@ -96,6 +96,25 @@ export function clearActiveRound(): boolean {
   return safeRemove(STORAGE_KEYS.ACTIVE_ROUND);
 }
 
+
+export type StorageArea = "courses" | "players" | "rounds" | "activeRound";
+export type StorageFailures = Partial<Record<StorageArea, true>>;
+
+/** Track each area separately: saving one area must not hide a failure in another. */
+export function trackStorageWrite(prev: StorageFailures, area: StorageArea, ok: boolean): StorageFailures {
+  if (ok) {
+    if (!prev[area]) return prev;
+    const next = { ...prev };
+    delete next[area];
+    return next;
+  }
+  return prev[area] ? prev : { ...prev, [area]: true };
+}
+
+export function hasStorageFailures(failures: StorageFailures): boolean {
+  return Object.keys(failures).length > 0;
+}
+
 // Clear all data (useful for testing / reset)
 export function clearAllData(): void {
   if (typeof window === "undefined") return;
