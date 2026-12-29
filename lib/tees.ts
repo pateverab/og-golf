@@ -1,4 +1,5 @@
 import type { Course, Hole, RoundTee, Tee, TeeGender, TeeRating } from "./types";
+import { normalizeCourseMap, seedCourseMapIfNeeded } from "./courseMap";
 
 // ==================== Seed data (official scorecards) ====================
 
@@ -146,7 +147,7 @@ export function validateTees(tees: Tee[]): string[] {
  */
 export function migrateCourse(course: Course): Course {
   const seed = findSeedForCourseName(course.name);
-  if (!seed) return course;
+  if (!seed) return seedCourseMapIfNeeded(course);
   let next = course;
 
   const hasAnySi = course.holes.some((h) => h.strokeIndex !== undefined && h.strokeIndex !== null);
@@ -165,13 +166,14 @@ export function migrateCourse(course: Course): Course {
       tees: seed.tees.map((t) => ({ ...t, par: course.holes.length === 18 ? coursePar : t.par })),
     };
   }
-  return next;
+  return seedCourseMapIfNeeded(next);
 }
 
 export function migrateCourses(courses: Course[]): { courses: Course[]; changed: boolean } {
   let changed = false;
   const out = courses.map((c) => {
-    const m = migrateCourse(c);
+    const normalized = normalizeCourseMap(c);
+    const m = migrateCourse(normalized);
     if (m !== c) changed = true;
     return m;
   });

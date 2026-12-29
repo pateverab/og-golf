@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import {
+  MAP_ALLOW_SELECTOR,
   PLAY_LOCK_CLASS,
   SCROLL_ALLOW_SELECTOR,
   SCROLL_AXIS_ATTR,
@@ -62,6 +63,7 @@ export function usePlaySurfaceLock(active: boolean = true) {
       }
 
       const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(MAP_ALLOW_SELECTOR)) return;
       const scrollerEl = target?.closest<HTMLElement>(SCROLL_ALLOW_SELECTOR) ?? null;
       const block = shouldBlockTouchMove({
         touchCount: e.touches.length,
@@ -84,6 +86,8 @@ export function usePlaySurfaceLock(active: boolean = true) {
 
     // iOS Safari pinch / rotate gestures.
     const onGesture = (e: Event) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (target?.closest(MAP_ALLOW_SELECTOR)) return;
       if (e.cancelable) e.preventDefault();
     };
 

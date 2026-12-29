@@ -1,6 +1,7 @@
 "use client";
 
 import { PlayerForm } from "@/components/PlayerForm";
+import { MyBagPanel } from "@/components/MyBagPanel";
 import { RoundSummaryRight } from "@/components/RoundSummaryRight";
 import { getCourseTotalPar } from "@/lib/calculations";
 import { hasTestDataLoaded } from "@/lib/testData";
@@ -22,6 +23,8 @@ export function HomeScreen({ app }: { app: GolfApp }) {
     openAddCourseModal,
     openEditCourseModal,
     handleDeleteCourse,
+    openHoleMapSetup,
+    handleSaveBag,
     storageHydrated,
     myWhs,
     openEditPlayerModal,
@@ -120,6 +123,13 @@ export function HomeScreen({ app }: { app: GolfApp }) {
                           Edit course
                         </button>
                         <button
+                          onClick={() => openHoleMapSetup(course.id)}
+                          data-control="setup-hole-map"
+                          className="text-xs text-og-accent-text hover:underline"
+                        >
+                          Set up hole map
+                        </button>
+                        <button
                           onClick={() => handleDeleteCourse(course.id)}
                           className="text-xs text-og-danger hover:text-og-danger"
                         >
@@ -174,6 +184,10 @@ export function HomeScreen({ app }: { app: GolfApp }) {
                   </div>
                 )}
               </section>
+            )}
+
+            {singlePlayer && me?.bag && (
+              <MyBagPanel bag={me.bag} onChange={handleSaveBag} />
             )}
 
             {/* MY PLAYERS (multiplayer only) */}

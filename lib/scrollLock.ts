@@ -15,6 +15,9 @@ export const SCROLL_ALLOW_VALUE = "1";
 export const SCROLL_ALLOW_SELECTOR = `[${SCROLL_ALLOW_ATTR}="${SCROLL_ALLOW_VALUE}"]`;
 /** Optional companion attribute: which axis the opted-in scroller moves on (default "y"). */
 export const SCROLL_AXIS_ATTR = "data-og-scroll-axis";
+/** Satellite map overlay: pan / pinch must reach Leaflet while the hole screen is locked. */
+export const MAP_ALLOW_ATTR = "data-og-map";
+export const MAP_ALLOW_SELECTOR = `[${MAP_ALLOW_ATTR}="1"]`;
 
 export type ScrollAxis = "x" | "y" | "both";
 

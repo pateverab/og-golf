@@ -39,6 +39,7 @@ export function PlayScreen({ app }: { app: GolfApp }) {
     backupNow,
     rounds,
     courses,
+    me,
   } = app;
 
   if (!activeRound || !currentCourseForActiveRound) return null;
@@ -81,6 +82,7 @@ export function PlayScreen({ app }: { app: GolfApp }) {
         onFinishPartial={savePartialRound}
         focusPlayerId={focusPlayerIdForRound(activeRound, meId)}
         storageWarning={storageSaveFailed ? <StorageWarning compact onBackup={backupNow} /> : undefined}
+        bag={me?.bag}
         strokesThisHole={strokesThisHoleForRound({
           activeRound,
           course: currentCourseForActiveRound,

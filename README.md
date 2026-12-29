@@ -9,6 +9,8 @@ All data is stored locally in your browser using localStorage. No accounts, no s
 ## Features
 
 - Add and manage golf courses (name, location, pars per hole), with edit
+- **Hole maps (optional):** tap satellite imagery to set each hole's tee and green. Live Front / Center / Back yardages in yards after you tap **Enable yardages** (location is not requested at app start). Distances need GPS; the map needs internet. Scoring works fully offline
+- **My Bag:** 13-club list with optional carry yards. When live center yardage and carries are set, the hole screen shows a labelled club suggestion adjusted for course elevation
 - Add, edit, view, and delete players
 - Automatic handicap / OG index calculation based on rounds played
 - Start rounds with one or more players (18 holes, or front / back 9, any starting hole)
@@ -44,6 +46,29 @@ All data is stored locally in your browser using localStorage. No accounts, no s
 - Reading the hardware volume buttons or scoring from the lock screen would need a native iOS shell (for example Capacitor or Swift). OG Golf is a web app / PWA today and does not ship one.
 - Keeping the screen awake depends on the browser: recent iOS Safari and installed PWAs honor it, older versions may still auto-lock (raise Auto-Lock in iOS Settings if so).
 - Data lives in this browser's localStorage only. Clearing browser data or switching phones loses it unless you export a JSON backup.
+
+## Hole maps and satellite imagery
+
+OG Golf uses **Leaflet** with **Esri World Imagery**. No paid course database.
+
+**Default (no key):**  
+`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}`  
+Attribution is shown on the map. This public endpoint is enough to try setup on your phone. Esri's terms still apply: it is not a licensed production basemap, and tiles must not be harvested or redistributed.
+
+**Production / $0 account:** create a free [ArcGIS Location Platform](https://location.arcgis.com/) account, make an API key with the Basemaps privilege, and set:
+
+```bash
+NEXT_PUBLIC_MAP_API_KEY=your-key
+# optional overrides:
+# NEXT_PUBLIC_MAP_TILE_URL=https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token={key}
+# NEXT_PUBLIC_MAP_ATTRIBUTION=Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community
+```
+
+Location Platform includes **2 million basemap tiles per month** free, then paid usage. A personal round of map setup is far below that. There is no monthly fee for this app itself.
+
+The map lazy-loads only when you open **Set up hole map** or the hole **Map** button. Offline, the map says **Map needs internet**. Fast / Detailed scoring does not use the network.
+
+Quito Tenis y Golf Club and Arrayanes Country Club start with a public map center and DEM elevation (editable on Edit course). Other courses ask you to center the map once.
 
 ## Getting Started
 
