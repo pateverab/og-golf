@@ -419,6 +419,7 @@ export function PlayHoleShell({
             holeNumber={currentHole}
             par={par}
             compact={compact}
+            pickedUpMaxScore={pickedUpScore(par, strokesThisHole ?? null)}
             draft={
               fastDraft.pickedUp
                 ? { ...fastDraft, score: pickedUpScore(par, strokesThisHole ?? null) }

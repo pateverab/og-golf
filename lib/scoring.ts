@@ -121,8 +121,14 @@ export function firMissSummary(details: HoleDetail[] | undefined, par45: Set<num
   return `Misses: ${left} left · ${right} right`;
 }
 
+/** Putts cannot exceed score − 1: at least one stroke is needed to reach the green. */
+export function maxPuttsForScore(score: number | null): number {
+  if (score == null) return MAX_PUTTS;
+  return Math.min(MAX_PUTTS, Math.max(0, score - 1));
+}
+
 export function clampPutts(putts: number, score: number | null): number {
-  const max = score == null ? MAX_PUTTS : Math.min(MAX_PUTTS, Math.max(0, score));
+  const max = maxPuttsForScore(score);
   if (!Number.isFinite(putts)) return Math.min(DEFAULT_PUTTS, max);
   return Math.max(0, Math.min(max, Math.floor(putts)));
 }
@@ -293,7 +299,7 @@ export function deriveDetailedHoleDetail(args: {
   const sequential = strokes.every((n, i) => n === i + 1);
   if (!sequential) return { holeNumber, entry: "detailed" };
 
-  const putts = log.filter((s) => !s.penalty && s.lie === "green").length;
+  const putts = clampPutts(log.filter((s) => !s.penalty && s.lie === "green").length, score);
   const penalties = log.filter((s) => s.penalty).length;
 
   let fir: boolean | undefined;
