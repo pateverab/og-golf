@@ -68,6 +68,8 @@ Location Platform includes **2 million basemap tiles per month** free, then paid
 
 The map lazy-loads only when you open **Set up hole map** or the hole **Map** button. Offline, the map says **Map needs internet**. Fast / Detailed scoring does not use the network.
 
+Quito satellite tiles are real through zoom 19. The setup map overzooms those tiles up to zoom 22 so a green can fill the phone screen. After **Hole →**, an empty hole opens on the previous green at the same zoom.
+
 Quito Tenis y Golf Club and Arrayanes Country Club start with a public map center and DEM elevation (editable on Edit course). Other courses ask you to center the map once.
 
 ## Getting Started

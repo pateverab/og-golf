@@ -28,6 +28,53 @@ export function holeMapFor(course: Course, holeNumber: number): HoleMap | undefi
   return course.holeMaps?.find((h) => h.holeNumber === holeNumber);
 }
 
+export function holeHasMarkers(hole: HoleMap | undefined): boolean {
+  if (!hole) return false;
+  return Boolean(hole.tee || hole.green || hole.greenFront || hole.greenBack || (hole.tees && Object.keys(hole.tees).length));
+}
+
+/** Best point to stand in for a hole: green, then front/back, then tee. */
+export function holeAnchor(hole: HoleMap | undefined): LatLng | null {
+  if (!hole) return null;
+  if (hole.green && isLatLng(hole.green)) return hole.green;
+  if (hole.greenFront && isLatLng(hole.greenFront)) return hole.greenFront;
+  if (hole.greenBack && isLatLng(hole.greenBack)) return hole.greenBack;
+  if (hole.tee && isLatLng(hole.tee)) return hole.tee;
+  const firstTee = hole.tees ? Object.values(hole.tees).find(isLatLng) : undefined;
+  return firstTee ?? null;
+}
+
+export interface HoleSetupView {
+  center: LatLng;
+  /** When set, fit these points and keep the golfer's zoom only as a max. */
+  fit?: LatLng[];
+}
+
+/**
+ * Camera for hole-map setup. A hole that already has markers fits those
+ * points. An empty next hole centers on the previous hole's green (the next
+ * tee is usually right beside it) and keeps the current zoom.
+ */
+export function holeSetupView(
+  course: Course,
+  holeNumber: number,
+  previousHoleNumber?: number | null
+): HoleSetupView {
+  const hole = holeMapFor(course, holeNumber);
+  if (holeHasMarkers(hole)) {
+    const pts = [hole?.tee, hole?.green, hole?.greenFront, hole?.greenBack].filter(isLatLng);
+    const teeSet = hole?.tees ? Object.values(hole.tees).filter(isLatLng) : [];
+    const fit = [...pts, ...teeSet];
+    const center = holeAnchor(hole) ?? courseMapCenter(course);
+    return fit.length >= 2 ? { center, fit } : { center };
+  }
+  if (previousHoleNumber != null) {
+    const prev = holeAnchor(holeMapFor(course, previousHoleNumber));
+    if (prev) return { center: prev };
+  }
+  return { center: courseMapCenter(course) };
+}
+
 export function holeHasGreen(course: Course, holeNumber: number): boolean {
   const hole = holeMapFor(course, holeNumber);
   return Boolean(hole?.green && isLatLng(hole.green));

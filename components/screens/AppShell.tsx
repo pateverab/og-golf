@@ -45,6 +45,7 @@ export function AppShell({ app }: { app: GolfApp }) {
     mapSetupCourseId,
     closeHoleMapSetup,
     handleSaveHoleMap,
+    handleAutosaveHoleMap,
     isPlayerModalOpen,
     closePlayerModal,
     singlePlayer,
@@ -230,6 +231,7 @@ export function AppShell({ app }: { app: GolfApp }) {
         <HoleMapSetup
           course={courses.find((c) => c.id === mapSetupCourseId)!}
           onSave={handleSaveHoleMap}
+          onAutosave={handleAutosaveHoleMap}
           onClose={closeHoleMapSetup}
         />
       )}

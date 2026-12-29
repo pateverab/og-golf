@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import type { LatLng } from "@/lib/types";
-import type { MapMarker } from "./SatelliteMapInner";
+import type { MapMarker, MapViewCommand } from "./SatelliteMapInner";
 
 const SatelliteMapInner = dynamic(() => import("./SatelliteMapInner"), {
   ssr: false,
@@ -17,6 +17,7 @@ const SatelliteMapInner = dynamic(() => import("./SatelliteMapInner"), {
 interface SatelliteMapProps {
   center: LatLng;
   zoom?: number;
+  view?: MapViewCommand;
   markers?: MapMarker[];
   onTap?: (point: LatLng) => void;
   onCenterChange?: (point: LatLng) => void;

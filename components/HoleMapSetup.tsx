@@ -2,24 +2,41 @@
 
 import { useMemo, useState } from "react";
 import type { Course, HoleMap, LatLng } from "@/lib/types";
-import { courseMapCenter, holeMapFor, upsertHoleMap, withCourseCenter } from "@/lib/courseMap";
+import {
+  courseMapCenter,
+  holeMapFor,
+  holeSetupView,
+  upsertHoleMap,
+  withCourseCenter,
+} from "@/lib/courseMap";
 import { SatelliteMap } from "@/components/SatelliteMap";
-import type { MapMarker } from "@/components/SatelliteMapInner";
+import type { MapMarker, MapViewCommand } from "@/components/SatelliteMapInner";
 
 type PlaceMode = "tee" | "green" | "front" | "back";
 
 interface HoleMapSetupProps {
   course: Course;
   onSave: (course: Course) => void;
+  onAutosave?: (course: Course) => void;
   onClose: () => void;
 }
 
-export function HoleMapSetup({ course, onSave, onClose }: HoleMapSetupProps) {
+function draftSignature(course: Course): string {
+  return JSON.stringify({ center: course.center ?? null, holeMaps: course.holeMaps ?? [] });
+}
+
+export function HoleMapSetup({ course, onSave, onAutosave, onClose }: HoleMapSetupProps) {
   const [draft, setDraft] = useState<Course>(course);
+  const [savedSig, setSavedSig] = useState(() => draftSignature(course));
   const [needsCenter, setNeedsCenter] = useState(!course.center);
   const [liveCenter, setLiveCenter] = useState<LatLng>(courseMapCenter(course));
   const [holeNumber, setHoleNumber] = useState(course.holes[0]?.number ?? 1);
   const [mode, setMode] = useState<PlaceMode>("tee");
+  const [view, setView] = useState<MapViewCommand>(() => ({
+    id: 1,
+    center: courseMapCenter(course),
+    zoom: course.center ? 17 : 15,
+  }));
   const hole = holeMapFor(draft, holeNumber) ?? { holeNumber };
   const holes = draft.holes.map((h) => h.number);
 
@@ -32,6 +49,11 @@ export function HoleMapSetup({ course, onSave, onClose }: HoleMapSetupProps) {
     return list;
   }, [hole]);
 
+  const persist = (next: Course) => {
+    onAutosave?.(next);
+    setSavedSig(draftSignature(next));
+  };
+
   const place = (point: LatLng) => {
     if (needsCenter) return;
     const nextHole: HoleMap = { ...hole, holeNumber };
@@ -39,29 +61,52 @@ export function HoleMapSetup({ course, onSave, onClose }: HoleMapSetupProps) {
     if (mode === "green") nextHole.green = point;
     if (mode === "front") nextHole.greenFront = point;
     if (mode === "back") nextHole.greenBack = point;
-    setDraft((prev) => upsertHoleMap(prev, nextHole));
+    const next = upsertHoleMap(draft, nextHole);
+    setDraft(next);
+    persist(next);
     if (mode === "tee") setMode("green");
-    else if (mode === "green") setMode("front");
+    else if (mode === "green") {
+      setMode("front");
+      if (nextHole.tee && nextHole.green) {
+        setView((v) => ({ id: v.id + 1, center: nextHole.green!, fit: [nextHole.tee!, nextHole.green!] }));
+      }
+    } else if (mode === "front") setMode("back");
   };
 
   const saveCenter = () => {
-    setDraft((prev) => withCourseCenter(prev, liveCenter));
+    const next = withCourseCenter(draft, liveCenter);
+    setDraft(next);
+    persist(next);
     setNeedsCenter(false);
+    setView((v) => ({ id: v.id + 1, center: liveCenter }));
   };
 
   const go = (delta: number) => {
     const i = holes.indexOf(holeNumber);
-    const next = holes[i + delta];
-    if (next) {
-      setHoleNumber(next);
-      setMode("tee");
+    const nextNum = holes[i + delta];
+    if (!nextNum) return;
+    persist(draft);
+    const camera = holeSetupView(draft, nextNum, holeNumber);
+    setHoleNumber(nextNum);
+    setMode("tee");
+    setView((v) => ({
+      id: v.id + 1,
+      center: camera.center,
+      fit: camera.fit,
+    }));
+  };
+
+  const requestClose = () => {
+    if (draftSignature(draft) !== savedSig) {
+      if (!window.confirm("Discard changes?")) return;
     }
+    onClose();
   };
 
   return (
     <div className="fixed inset-0 z-[60] bg-og-bg text-og-text flex flex-col" data-control="hole-map-setup" data-og-map="1">
       <header className="flex-none px-3 py-2 flex items-center gap-2 border-b border-og-border">
-        <button type="button" onClick={onClose} className="h-11 px-3 rounded-xl border border-og-border font-semibold" data-control="map-setup-close">
+        <button type="button" onClick={requestClose} className="h-11 px-3 rounded-xl border border-og-border font-semibold" data-control="map-setup-close">
           Close
         </button>
         <div className="min-w-0 flex-1">
@@ -115,6 +160,7 @@ export function HoleMapSetup({ course, onSave, onClose }: HoleMapSetupProps) {
                 type="button"
                 onClick={() => setMode(id)}
                 data-control={control}
+                aria-pressed={mode === id}
                 className={`h-10 rounded-xl border-2 text-sm font-bold ${
                   mode === id ? "bg-og-accent text-og-on-accent border-og-chip-selected-border" : "border-og-border"
                 }`}
@@ -133,8 +179,9 @@ export function HoleMapSetup({ course, onSave, onClose }: HoleMapSetupProps) {
 
       <div className="flex-1 min-h-0 relative">
         <SatelliteMap
-          center={needsCenter ? liveCenter : hole.green ?? hole.tee ?? courseMapCenter(draft)}
+          center={needsCenter ? liveCenter : view.center}
           zoom={needsCenter ? 15 : 17}
+          view={needsCenter ? undefined : view}
           markers={needsCenter ? [] : markers}
           onTap={place}
           onCenterChange={needsCenter ? setLiveCenter : undefined}

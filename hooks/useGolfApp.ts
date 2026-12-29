@@ -297,6 +297,10 @@ export function useGolfApp() {
     setMapSetupCourseId(null);
   };
 
+  const handleAutosaveHoleMap = (course: Course) => {
+    setCourses((prev) => prev.map((c) => (c.id === course.id ? { ...c, ...course } : c)));
+  };
+
   const handleSaveBag = (bag: Club[]) => {
     if (!meId) return;
     setPlayers((prev) =>
@@ -1025,6 +1029,7 @@ export function useGolfApp() {
     openHoleMapSetup,
     closeHoleMapSetup,
     handleSaveHoleMap,
+    handleAutosaveHoleMap,
     handleSaveBag,
     openAddPlayerModal,
     openEditPlayerModal,
