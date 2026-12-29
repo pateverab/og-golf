@@ -30,23 +30,30 @@ describe("course map back-compat", () => {
     expect(holeHasGreen(c, 1)).toBe(false);
   });
 
-  it("seeds verified Quito and Arrayanes centers without writing hole maps", () => {
+  it("seeds verified Quito and Arrayanes centers, and Quito hole maps from the preset", () => {
     const q = seedCourseMapIfNeeded(legacy("Quito Tenis y Golf Club"));
     const a = seedCourseMapIfNeeded(legacy("Arrayanes Country Club"));
     expect(q.center).toEqual(QUITO_MAP_SEED.center);
     expect(q.elevationM).toBe(2700);
-    expect(q.holeMaps).toBeUndefined();
+    expect(q.holeMaps).toHaveLength(18);
+    expect(q.holeMaps![0].green).toEqual({ lat: -0.094665, lng: -78.497012 });
     expect(a.center).toEqual(ARRAYANES_MAP_SEED.center);
     expect(a.elevationM).toBe(2340);
+    expect(a.holeMaps).toBeUndefined();
   });
 
-  it("does not overwrite a user-edited center or elevation", () => {
+  it("does not overwrite a user-edited center, elevation, or hole", () => {
     const edited = {
       ...legacy("Quito Tenis y Golf Club"),
       center: { lat: -0.1, lng: -78.5 },
       elevationM: 2650,
+      holeMaps: [{ holeNumber: 1, tee: { lat: -0.2, lng: -78.4 }, green: { lat: -0.21, lng: -78.41 } }],
     };
-    expect(seedCourseMapIfNeeded(edited)).toBe(edited);
+    const seeded = seedCourseMapIfNeeded(edited);
+    expect(seeded.center).toEqual(edited.center);
+    expect(seeded.elevationM).toBe(2650);
+    expect(seeded.holeMaps!.find((h) => h.holeNumber === 1)?.green).toEqual({ lat: -0.21, lng: -78.41 });
+    expect(seeded.holeMaps).toHaveLength(18);
   });
 
   it("migrateCourses seeds map fields on known courses and leaves others alone", () => {

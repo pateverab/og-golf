@@ -3,12 +3,14 @@
 import { useMemo, useState } from "react";
 import type { Course, HoleMap, LatLng } from "@/lib/types";
 import {
+  applyCourseMapPreset,
   courseMapCenter,
   holeMapFor,
   holeSetupView,
   upsertHoleMap,
   withCourseCenter,
 } from "@/lib/courseMap";
+import { courseMapPresetForName, presetHoleMap } from "@/lib/courseMapPresets";
 import { SatelliteMap } from "@/components/SatelliteMap";
 import type { MapMarker, MapViewCommand } from "@/components/SatelliteMapInner";
 
@@ -26,17 +28,19 @@ function draftSignature(course: Course): string {
 }
 
 export function HoleMapSetup({ course, onSave, onAutosave, onClose }: HoleMapSetupProps) {
-  const [draft, setDraft] = useState<Course>(course);
-  const [savedSig, setSavedSig] = useState(() => draftSignature(course));
-  const [needsCenter, setNeedsCenter] = useState(!course.center);
+  const [draft, setDraft] = useState<Course>(() => applyCourseMapPreset(course));
+  const [savedSig, setSavedSig] = useState(() => draftSignature(applyCourseMapPreset(course)));
+  const [needsCenter, setNeedsCenter] = useState(!course.center && !courseMapPresetForName(course.name));
   const [liveCenter, setLiveCenter] = useState<LatLng>(courseMapCenter(course));
   const [holeNumber, setHoleNumber] = useState(course.holes[0]?.number ?? 1);
   const [mode, setMode] = useState<PlaceMode>("tee");
-  const [view, setView] = useState<MapViewCommand>(() => ({
-    id: 1,
-    center: courseMapCenter(course),
-    zoom: course.center ? 17 : 15,
-  }));
+  const [view, setView] = useState<MapViewCommand>(() => {
+    const start = applyCourseMapPreset(course);
+    const camera = holeSetupView(start, course.holes[0]?.number ?? 1, null);
+    return { id: 1, center: camera.center, zoom: start.center ? 17 : 15, fit: camera.fit };
+  });
+  const preset = courseMapPresetForName(draft.name);
+  const presetReady = Boolean(preset && preset.holeMaps.length > 0);
   const hole = holeMapFor(draft, holeNumber) ?? { holeNumber };
   const holes = draft.holes.map((h) => h.number);
 
@@ -94,6 +98,17 @@ export function HoleMapSetup({ course, onSave, onAutosave, onClose }: HoleMapSet
       center: camera.center,
       fit: camera.fit,
     }));
+  };
+
+  const resetHole = () => {
+    const presetHole = presetHoleMap(draft.name, holeNumber);
+    if (!presetHole) return;
+    const next = upsertHoleMap(draft, presetHole);
+    setDraft(next);
+    persist(next);
+    const camera = holeSetupView(next, holeNumber, null);
+    setView((v) => ({ id: v.id + 1, center: camera.center, fit: camera.fit }));
+    setMode("tee");
   };
 
   const requestClose = () => {
@@ -174,6 +189,19 @@ export function HoleMapSetup({ course, onSave, onAutosave, onClose }: HoleMapSet
             {hole.tee ? " Tee set." : " Tee needed."}
             {hole.green ? " Green set." : " Green needed for yardages."}
           </div>
+          {presetReady && (
+            <div className="flex items-center justify-between gap-2" data-control="map-preset-note">
+              <div className="text-xs text-og-muted">Hole map loaded from course data — drag/tap to adjust</div>
+              <button
+                type="button"
+                onClick={resetHole}
+                data-control="map-reset-hole"
+                className="shrink-0 text-xs font-semibold text-og-accent-text underline underline-offset-2"
+              >
+                Reset hole to course data
+              </button>
+            </div>
+          )}
         </div>
       )}
 

@@ -22,7 +22,7 @@ describe("map tap vs pinch", () => {
 describe("hole setup camera", () => {
   const course: Course = {
     id: "c",
-    name: "Quito Tenis y Golf Club",
+    name: "Home course",
     location: "Quito",
     createdAt: "2026-12-29T00:00:00.000Z",
     holes: [

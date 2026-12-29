@@ -1,6 +1,7 @@
 import type { Course, HoleMap, LatLng } from "./types";
 import { isLatLng } from "./geo";
 import { findSeedForCourseName } from "./tees";
+import { courseMapPresetForName, presetHoleMap } from "./courseMapPresets";
 
 /**
  * Public course centers (OpenStreetMap / Course Recon) and DEM elevations
@@ -24,8 +25,19 @@ export function mapSeedForCourseName(name: string): { center: LatLng; elevationM
   return null;
 }
 
-export function holeMapFor(course: Course, holeNumber: number): HoleMap | undefined {
+export function storedHoleMap(course: Course, holeNumber: number): HoleMap | undefined {
   return course.holeMaps?.find((h) => h.holeNumber === holeNumber);
+}
+
+/** User-set hole wins. Otherwise the built-in preset for this course name. */
+export function holeMapFor(course: Course, holeNumber: number): HoleMap | undefined {
+  const stored = storedHoleMap(course, holeNumber);
+  if (holeHasMarkers(stored)) return stored;
+  return presetHoleMap(course.name, holeNumber) ?? stored;
+}
+
+export function holeUsesPreset(course: Course, holeNumber: number): boolean {
+  return !holeHasMarkers(storedHoleMap(course, holeNumber)) && Boolean(presetHoleMap(course.name, holeNumber));
 }
 
 export function holeHasMarkers(hole: HoleMap | undefined): boolean {
@@ -139,14 +151,39 @@ export function normalizeCourseMap(course: Course): Course {
   return next;
 }
 
+/**
+ * Fill missing hole maps from a built-in preset. A hole the golfer already
+ * marked is left alone. Also sets the course center when it is missing.
+ */
+export function applyCourseMapPreset(course: Course): Course {
+  const preset = courseMapPresetForName(course.name);
+  if (!preset || preset.holeMaps.length === 0) return course;
+  let next = course;
+  if (!course.center) next = { ...next, center: { ...preset.center } };
+  const holeMaps = [...(next.holeMaps ?? [])];
+  let changed = next !== course;
+  for (const presetHole of preset.holeMaps) {
+    const existing = holeMaps.find((h) => h.holeNumber === presetHole.holeNumber);
+    if (holeHasMarkers(existing)) continue;
+    const idx = holeMaps.findIndex((h) => h.holeNumber === presetHole.holeNumber);
+    if (idx >= 0) holeMaps[idx] = { ...presetHole };
+    else holeMaps.push({ ...presetHole });
+    changed = true;
+  }
+  if (!changed) return course;
+  holeMaps.sort((a, b) => a.holeNumber - b.holeNumber);
+  return { ...next, holeMaps };
+}
+
 /** Seed center + elevation on known Quito courses when those fields are absent. */
 export function seedCourseMapIfNeeded(course: Course): Course {
   const seed = mapSeedForCourseName(course.name);
-  if (!seed) return course;
   let next = course;
-  if (!course.center) next = { ...next, center: { ...seed.center } };
-  if (course.elevationM == null) next = { ...next, elevationM: seed.elevationM };
-  return next;
+  if (seed) {
+    if (!course.center) next = { ...next, center: { ...seed.center } };
+    if (course.elevationM == null) next = { ...next, elevationM: seed.elevationM };
+  }
+  return applyCourseMapPreset(next);
 }
 
 export function upsertHoleMap(course: Course, hole: HoleMap): Course {
