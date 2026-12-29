@@ -3,10 +3,12 @@
 import { useMemo, useRef, useState } from "react";
 import type { Course, Player, Round } from "@/lib/types";
 import {
+  getHolesInPlay,
   getRoundFormatLabel,
   getScoreVsParForPlayerInRound,
   getTotalScoreForPlayerInRound,
 } from "@/lib/calculations";
+import { adjustedGrossScore } from "@/lib/whs";
 import { recapStats } from "@/lib/scoring";
 import { MarkedScore } from "@/components/MarkedScore";
 import { RoundScorecard } from "@/components/RoundScorecard";
@@ -57,10 +59,16 @@ export function RecapScreen({
   const total = playerScore ? getTotalScoreForPlayerInRound(playerScore, course) : 0;
   const vsPar = playerScore ? getScoreVsParForPlayerInRound(playerScore, course) : 0;
   const stats = recapStats(playerScore?.details, playerScore?.scores ?? [], course);
-  const holes = [...course.holes].sort((a, b) => a.number - b.number);
+  const inPlay = new Set(getHolesInPlay(course, round));
+  const holes = [...course.holes].filter((h) => inPlay.has(h.number)).sort((a, b) => a.number - b.number);
   const front = holes.filter((h) => h.number <= 9);
   const back = holes.filter((h) => h.number > 9);
   const scoreOn = (n: number) => playerScore?.scores.find((s) => s.holeNumber === n)?.score ?? null;
+  const played = holes.flatMap((h) => {
+    const score = scoreOn(h.number);
+    return score == null ? [] : [{ par: h.par, score, strokeIndex: h.strokeIndex }];
+  });
+  const net = played.length === holes.length ? adjustedGrossScore(played, null) : null;
   const sum = (list: typeof holes) => list.reduce((acc, h) => acc + (scoreOn(h.number) ?? 0), 0);
 
   const exportData = useMemo(
@@ -177,7 +185,7 @@ export function RecapScreen({
             value={stats.penalties == null ? "—" : String(stats.penalties)}
             sub={stats.penaltyHoles.length ? `holes ${stats.penaltyHoles.join(", ")}` : undefined}
           />
-          <StatTile label="NET" value={String(total || "—")} />
+          <StatTile label="NET" value={net == null ? "—" : String(net)} sub="adjusted" />
         </div>
 
         <div className="mt-3 rounded-2xl border border-og-border bg-og-surface p-3">
