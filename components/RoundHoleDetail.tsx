@@ -2,6 +2,7 @@
 
 import type { Course, PlayerRoundScore, Round } from "@/lib/types";
 import { getHolesInPlay } from "@/lib/calculations";
+import { firMissLabel } from "@/lib/scoring";
 
 function yn(value: boolean | undefined): string {
   if (value === true) return "Yes";
@@ -68,7 +69,7 @@ export function RoundHoleDetail({
                   {num(detail?.putts)}
                 </td>
                 <td className="py-2 text-center" data-control="detail-fir">
-                  {hole.par >= 4 ? yn(detail?.fir) : "—"}
+                  {hole.par >= 4 ? firMissLabel(detail) : "—"}
                 </td>
                 <td className="py-2 text-center" data-control="detail-gir">
                   {yn(detail?.gir)}

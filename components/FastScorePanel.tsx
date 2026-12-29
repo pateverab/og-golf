@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import type { FastHoleDraft } from "@/lib/types";
 import {
   DEFAULT_PUTTS,
+  applyFairwayChoice,
   clampPutts,
   defaultFastDraft,
-  girExplanation,
+  fairwayChoiceOf,
+  girPlainLabel,
   inferGir,
   scoreTilesForPar,
   withDraftScore,
+  type FairwayChoice,
 } from "@/lib/scoring";
 import { OPTION_PRESSED_CLASS } from "@/lib/selectable";
 import { clampStrokeScore } from "@/lib/activeRound";
@@ -28,14 +31,21 @@ function selectedTileClass(selected: boolean): string {
     : `bg-og-surface text-og-text border-og-border ${OPTION_PRESSED_CLASS}`;
 }
 
+const FAIRWAY_OPTIONS: Array<{ id: FairwayChoice; label: string; control: string }> = [
+  { id: "left", label: "Left", control: "fast-fir-left" },
+  { id: "hit", label: "Hit", control: "fast-fir-hit" },
+  { id: "right", label: "Right", control: "fast-fir-right" },
+];
+
 export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: FastScorePanelProps) {
   const tiles = scoreTilesForPar(par);
   const score = draft.score;
   const inferred = score != null ? inferGir(score, draft.putts, par) : null;
   const gir = draft.girOverride ?? inferred;
   const showFir = par >= 4;
-  const tileH = compact ? "h-[clamp(48px,8.4dvh,64px)]" : "h-[clamp(64px,10dvh,84px)]";
-  const numClass = compact ? "text-[clamp(22px,4.2dvh,30px)]" : "text-[clamp(26px,5dvh,36px)]";
+  const fairway = fairwayChoiceOf(draft.fir, draft.teeMiss);
+  const tileH = compact ? "h-[clamp(42px,7.4dvh,58px)]" : "h-[clamp(64px,10dvh,84px)]";
+  const numClass = compact ? "text-[clamp(20px,3.8dvh,28px)]" : "text-[clamp(26px,5dvh,36px)]";
 
   const setDraft = (patch: Partial<FastHoleDraft>) => onChange({ ...draft, ...patch });
 
@@ -110,80 +120,72 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
         </div>
       )}
 
-      <div className={`grid gap-[clamp(4px,0.9dvh,8px)] ${showFir ? "grid-cols-2" : "grid-cols-1"}`}>
-        <div className="rounded-2xl border-2 border-og-border bg-og-surface px-2 py-1.5 flex flex-col items-center">
-          <div className="text-[10px] font-semibold tracking-wider text-og-muted">PUTTS</div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => bumpPutts(-1)}
-              disabled={draft.putts <= 0}
-              data-control="fast-putts-minus"
-              aria-label="Fewer putts"
-              className="h-12 w-12 rounded-xl border-2 border-og-accent-line text-og-accent-text text-2xl font-bold disabled:opacity-40"
-            >
-              −
-            </button>
-            <span className="min-w-[2ch] text-center text-[clamp(24px,4.5dvh,34px)] font-extrabold tabular-nums" data-control="fast-putts-value">
-              {draft.putts}
-            </span>
-            <button
-              type="button"
-              onClick={() => bumpPutts(1)}
-              disabled={score != null && draft.putts >= score}
-              data-control="fast-putts-plus"
-              aria-label="More putts"
-              className="h-12 w-12 rounded-xl border-2 border-og-accent-line text-og-accent-text text-2xl font-bold disabled:opacity-40"
-            >
-              +
-            </button>
-          </div>
+      <div className={`rounded-2xl border-2 border-og-border bg-og-surface px-2 ${compact ? "py-1 flex items-center justify-between" : "py-1.5 flex flex-col items-center"}`}>
+        <div className="text-[10px] font-semibold tracking-wider text-og-muted">PUTTS</div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => bumpPutts(-1)}
+            disabled={draft.putts <= 0}
+            data-control="fast-putts-minus"
+            aria-label="Fewer putts"
+            className={`${compact ? "h-9 w-9 text-xl" : "h-12 w-12 text-2xl"} rounded-xl border-2 border-og-accent-line text-og-accent-text font-bold disabled:opacity-40`}
+          >
+            −
+          </button>
+          <span className="min-w-[2ch] text-center text-[clamp(22px,4.2dvh,34px)] font-extrabold tabular-nums" data-control="fast-putts-value">
+            {draft.putts}
+          </span>
+          <button
+            type="button"
+            onClick={() => bumpPutts(1)}
+            disabled={score != null && draft.putts >= score}
+            data-control="fast-putts-plus"
+            aria-label="More putts"
+            className={`${compact ? "h-9 w-9 text-xl" : "h-12 w-12 text-2xl"} rounded-xl border-2 border-og-accent-line text-og-accent-text font-bold disabled:opacity-40`}
+          >
+            +
+          </button>
         </div>
-        {showFir && (
-          <div className="rounded-2xl border-2 border-og-border bg-og-surface px-2 py-1.5 flex flex-col">
-            <div className="text-[10px] font-semibold tracking-wider text-og-muted text-center">FAIRWAY HIT?</div>
-            <div className="mt-1 grid grid-cols-2 gap-1.5 flex-1">
-              <button
-                type="button"
-                onClick={() => setDraft({ fir: draft.fir === true ? undefined : true })}
-                aria-pressed={draft.fir === true}
-                data-control="fast-fir-yes"
-                className={`min-h-12 rounded-xl border-2 text-sm font-bold ${
-                  draft.fir === true
-                    ? `bg-og-accent text-og-on-accent border-og-chip-selected-border ${OPTION_PRESSED_CLASS}`
-                    : `border-og-border text-og-text ${OPTION_PRESSED_CLASS}`
-                }`}
-              >
-                Yes
-              </button>
-              <button
-                type="button"
-                onClick={() => setDraft({ fir: draft.fir === false ? undefined : false })}
-                aria-pressed={draft.fir === false}
-                data-control="fast-fir-no"
-                className={`min-h-12 rounded-xl border-2 text-sm font-bold ${
-                  draft.fir === false
-                    ? `bg-og-accent text-og-on-accent border-og-chip-selected-border ${OPTION_PRESSED_CLASS}`
-                    : `border-og-border text-og-text ${OPTION_PRESSED_CLASS}`
-                }`}
-              >
-                No
-              </button>
-            </div>
-          </div>
-        )}
       </div>
 
+      {showFir && (
+        <div className={`rounded-2xl border-2 border-og-border bg-og-surface px-2 ${compact ? "py-1" : "py-1.5"} flex flex-col`} data-control="fast-fir">
+          <div className="text-[10px] font-semibold tracking-wider text-og-muted text-center">DRIVE: FAIRWAY?</div>
+          <div className="mt-1 grid grid-cols-3 gap-1.5" role="group" aria-label="Drive: fairway?">
+            {FAIRWAY_OPTIONS.map((opt) => {
+              const selected = fairway === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onChange(applyFairwayChoice(draft, opt.id))}
+                  aria-pressed={selected}
+                  data-control={opt.control}
+                  className={`${compact ? "min-h-9" : "min-h-12"} rounded-xl border-2 text-sm font-bold ${
+                    selected
+                      ? `bg-og-accent text-og-on-accent border-og-chip-selected-border ${OPTION_PRESSED_CLASS}`
+                      : `border-og-border text-og-text ${OPTION_PRESSED_CLASS}`
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {compact ? (
-        <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-og-border bg-og-surface px-3 min-h-12" data-control="fast-gir">
-          <span className="text-sm font-semibold">
-            GIR auto: {gir == null ? "—" : gir ? "Yes" : "No"}
+        <div className={`flex items-center justify-between gap-2 rounded-2xl border-2 border-og-border bg-og-surface px-3 ${compact ? "min-h-10" : "min-h-12"}`} data-control="fast-gir">
+          <span className="text-sm font-semibold leading-tight">
+            {girPlainLabel(gir, par)}
           </span>
           <button
             type="button"
             onClick={() => setDraft({ girOverride: !(gir ?? false) })}
             data-control="fast-gir-change"
-            className="text-sm font-semibold text-og-accent-text underline underline-offset-2"
+            className="shrink-0 text-sm font-semibold text-og-accent-text underline underline-offset-2"
           >
             Change
           </button>
@@ -191,13 +193,9 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
       ) : (
         <div className="grid grid-cols-2 gap-[clamp(4px,0.9dvh,8px)]">
           <div className="rounded-2xl border-2 border-og-border bg-og-surface px-3 py-2" data-control="fast-gir">
-            <div className="text-[10px] font-semibold tracking-wider text-og-muted">GREEN IN REGULATION</div>
-            <div className={`text-2xl font-extrabold ${gir ? "text-og-success" : "text-og-text"}`}>
-              {gir == null ? "—" : gir ? "Yes" : "No"}
+            <div className={`text-base font-extrabold leading-tight ${gir ? "text-og-success" : "text-og-text"}`}>
+              {girPlainLabel(gir, par)}
             </div>
-            {score != null && (
-              <div className="text-[11px] text-og-muted leading-tight">{girExplanation(score, draft.putts, par)}</div>
-            )}
             <button
               type="button"
               onClick={() => setDraft({ girOverride: !(gir ?? false) })}
@@ -231,13 +229,13 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
               }
               data-control="fast-picked-up"
               aria-pressed={Boolean(draft.pickedUp)}
-              className={`flex-1 min-h-12 rounded-2xl border-2 text-sm font-bold ${
+              className={`flex-1 min-h-12 rounded-2xl border-2 text-sm font-bold leading-tight px-1 ${
                 draft.pickedUp
                   ? `bg-og-accent text-og-on-accent border-og-chip-selected-border ${OPTION_PRESSED_CLASS}`
                   : `border-og-border text-og-text ${OPTION_PRESSED_CLASS}`
               }`}
             >
-              Picked up
+              Picked up (max score)
             </button>
           </div>
         </div>
@@ -249,7 +247,7 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
             type="button"
             onClick={() => bumpPenalty(1)}
             data-control="fast-penalty"
-            className="min-h-12 rounded-2xl border-2 border-og-penalty-border text-og-accent-text text-sm font-bold"
+            className={`${compact ? "min-h-10" : "min-h-12"} rounded-2xl border-2 border-og-penalty-border text-og-accent-text text-sm font-bold`}
           >
             + Penalty · {draft.penalties}
           </button>
@@ -263,13 +261,13 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
             }
             data-control="fast-picked-up"
             aria-pressed={Boolean(draft.pickedUp)}
-            className={`min-h-12 rounded-2xl border-2 text-sm font-bold ${
+            className={`${compact ? "min-h-10" : "min-h-12"} rounded-2xl border-2 text-[12px] font-bold leading-tight px-1 ${
               draft.pickedUp
                 ? `bg-og-accent text-og-on-accent border-og-chip-selected-border ${OPTION_PRESSED_CLASS}`
                 : `border-og-border text-og-text ${OPTION_PRESSED_CLASS}`
             }`}
           >
-            Picked up
+            Picked up (max score)
           </button>
         </div>
       )}

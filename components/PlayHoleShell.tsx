@@ -493,7 +493,7 @@ export function PlayHoleShell({
             data-control="next"
             className="h-[clamp(48px,8dvh,64px)] rounded-2xl border-2 border-og-accent-line bg-og-accent text-og-on-accent text-base font-bold active:opacity-90 transition leading-tight"
           >
-            Finish Round
+            Finish round
           </button>
         ) : (
           <button

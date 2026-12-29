@@ -1,9 +1,12 @@
 import {
+  getHolesInPlay,
   getPlayerHoleBreakdown,
   getRoundFormatLabel,
   getScoreVsParForPlayerInRound,
   getTotalScoreForPlayerInRound,
 } from "./calculations";
+import { recapStats } from "./scoring";
+import { adjustedGrossScore } from "./whs";
 import type { Course, Player, Round } from "./types";
 import {
   SCORE_MARK_LEGEND,
@@ -11,6 +14,18 @@ import {
   markRingCount,
   scoreMark,
 } from "./scoreMarks";
+
+export interface RoundExportSummary {
+  putts: string;
+  puttsPerHole: string | null;
+  puttsByHole: string | null;
+  greens: string;
+  fairways: string;
+  misses: string | null;
+  scramble: string;
+  penalties: string;
+  net: string;
+}
 
 export interface RoundExportPlayer {
   name: string;
@@ -20,6 +35,21 @@ export interface RoundExportPlayer {
   holes: Array<{ number: number; par: number; score: number | null; vsPar: number | null }>;
   frontTotal: number;
   backTotal: number;
+  summary: RoundExportSummary;
+}
+
+export function formatExportSummaryLines(summary: RoundExportSummary): string[] {
+  const lines = [
+    `Putts: ${summary.putts}${summary.puttsPerHole ? ` (${summary.puttsPerHole} per hole)` : ""}`,
+  ];
+  if (summary.puttsByHole) lines.push(`Putts by hole: ${summary.puttsByHole}`);
+  lines.push(`Greens: ${summary.greens}`);
+  lines.push(`Fairways: ${summary.fairways}`);
+  if (summary.misses) lines.push(summary.misses);
+  lines.push(`Scramble: ${summary.scramble}`);
+  lines.push(`Penalties: ${summary.penalties}`);
+  lines.push(`Net: ${summary.net}`);
+  return lines;
 }
 
 export interface RoundExportData {
@@ -62,6 +92,21 @@ export function buildRoundExportData(
       const sumScores = (holes: typeof breakdown) =>
         holes.reduce((sum, h) => sum + (h.score ?? 0), 0);
 
+      const stats = recapStats(playerScore.details, playerScore.scores, course);
+      const inPlay = getHolesInPlay(course, roundConfig);
+      const played = inPlay.flatMap((n) => {
+        const hole = course.holes.find((h) => h.number === n);
+        const score = playerScore.scores.find((s) => s.holeNumber === n)?.score;
+        return hole && score != null ? [{ par: hole.par, score, strokeIndex: hole.strokeIndex }] : [];
+      });
+      const net =
+        played.length === inPlay.length && inPlay.length > 0 ? adjustedGrossScore(played, null) : null;
+      const puttsByHole = (playerScore.details ?? [])
+        .filter((d) => d.putts != null)
+        .sort((a, b) => a.holeNumber - b.holeNumber)
+        .map((d) => `${d.holeNumber}:${d.putts}`)
+        .join(" ");
+
       return {
         name: player.name,
         nickname: player.nickname,
@@ -75,6 +120,17 @@ export function buildRoundExportData(
         })),
         frontTotal: sumScores(frontHoles),
         backTotal: sumScores(backHoles),
+        summary: {
+          putts: stats.putts == null ? "—" : String(stats.putts),
+          puttsPerHole: stats.puttsHoles ? (stats.putts! / stats.puttsHoles).toFixed(1) : null,
+          puttsByHole: puttsByHole || null,
+          greens: stats.gir ? `${stats.gir.num}/${stats.gir.den} (${stats.gir.pct}%)` : "—",
+          fairways: stats.fir ? `${stats.fir.num}/${stats.fir.den} (${stats.fir.pct}%)` : "—",
+          misses: stats.firMisses,
+          scramble: stats.scramble ? `${stats.scramble.num}/${stats.scramble.den}` : "—",
+          penalties: stats.penalties == null ? "—" : String(stats.penalties),
+          net: net == null ? "—" : String(net),
+        },
       };
     })
     .filter((entry) => entry !== null)
@@ -426,7 +482,27 @@ export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
       });
     }
 
-    cursorY = getTableEndY(doc) + 20;
+    cursorY = getTableEndY(doc) + 16;
+
+    const summaryLines = formatExportSummaryLines(player.summary);
+    const needed = 18 + summaryLines.length * 13;
+    if (cursorY > doc.internal.pageSize.getHeight() - needed - 48) {
+      doc.addPage();
+      cursorY = margin;
+    }
+    doc.setTextColor(...green);
+    doc.setFontSize(11);
+    doc.setFont("helvetica", "bold");
+    doc.text("Round stats", margin, cursorY);
+    cursorY += 14;
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(...muted);
+    for (const line of summaryLines) {
+      doc.text(line, margin, cursorY);
+      cursorY += 13;
+    }
+    cursorY += 10;
   }
 
   const pageCount = doc.getNumberOfPages();

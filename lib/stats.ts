@@ -50,6 +50,8 @@ export interface HoleDetailStats {
   girRounds: number;
   fir: RateStat | null;
   firRounds: number;
+  firMissLeft: number;
+  firMissRight: number;
   scramble: RateStat | null;
   scrambleRounds: number;
   penaltiesPerRound: number | null;
@@ -212,6 +214,8 @@ export function holeDetailStats(
   let firRounds = 0;
   let firHit = 0;
   let firKnown = 0;
+  let firMissLeft = 0;
+  let firMissRight = 0;
   let scrambleRounds = 0;
   let scrambleSaved = 0;
   let scrambleChances = 0;
@@ -252,6 +256,8 @@ export function holeDetailStats(
       firRounds += 1;
       firKnown += knownFir.length;
       firHit += knownFir.filter((d) => d.fir).length;
+      firMissLeft += knownFir.filter((d) => d.fir === false && d.teeMiss === "L").length;
+      firMissRight += knownFir.filter((d) => d.fir === false && d.teeMiss === "R").length;
     }
 
     const missedGir = details.filter((d) => d.gir === false);
@@ -304,6 +310,8 @@ export function holeDetailStats(
     girRounds,
     fir: rate(firHit, firKnown),
     firRounds,
+    firMissLeft,
+    firMissRight,
     scramble: rate(scrambleSaved, scrambleChances),
     scrambleRounds,
     penaltiesPerRound: penaltyRounds ? round1(penaltiesTotal / penaltyRounds) : null,

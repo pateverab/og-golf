@@ -8,10 +8,11 @@ import {
   getScoreVsParForPlayerInRound,
   getTotalScoreForPlayerInRound,
 } from "@/lib/calculations";
-import { adjustedGrossScore } from "@/lib/whs";
+import { adjustedGrossScore, computeWhsForPlayer, playedToToday } from "@/lib/whs";
 import { recapStats } from "@/lib/scoring";
 import { MarkedScore } from "@/components/MarkedScore";
 import { RoundScorecard } from "@/components/RoundScorecard";
+import { StatHelp } from "@/components/StatHelp";
 import {
   buildRoundExportData,
   captureScorecardImage,
@@ -22,17 +23,31 @@ import {
   shareTextSummary,
 } from "@/lib/roundExport";
 import { mePlayerScoreInRound } from "@/lib/me";
+import type { StatHelpKey } from "@/lib/statHelp";
 
 function formatVsPar(vsPar: number): string {
   if (vsPar === 0) return "E";
   return vsPar > 0 ? `+${vsPar}` : String(vsPar);
 }
 
-function StatTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function StatTile({
+  label,
+  value,
+  sub,
+  help,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  help: StatHelpKey;
+}) {
   return (
     <div className="rounded-2xl border border-og-border bg-og-surface px-2 py-3 text-center">
       <div className="text-xl font-extrabold tabular-nums">{value}</div>
-      <div className="text-[10px] font-semibold tracking-wider text-og-muted mt-0.5">{label}</div>
+      <div className="text-[10px] font-semibold tracking-wider text-og-muted mt-0.5 inline-flex items-center justify-center gap-0.5">
+        {label}
+        <StatHelp stat={help} label={label} />
+      </div>
       {sub && <div className="text-[10px] text-og-muted mt-0.5">{sub}</div>}
     </div>
   );
@@ -42,12 +57,16 @@ export function RecapScreen({
   round,
   course,
   players,
+  rounds,
+  courses,
   meId,
   onDone,
 }: {
   round: Round;
   course: Course;
   players: Player[];
+  rounds: Round[];
+  courses: Course[];
   meId: string | null;
   onDone: () => void;
 }) {
@@ -70,6 +89,13 @@ export function RecapScreen({
   });
   const net = played.length === holes.length ? adjustedGrossScore(played, null) : null;
   const sum = (list: typeof holes) => list.reduce((acc, h) => acc + (scoreOn(h.number) ?? 0), 0);
+
+  const playedTo = useMemo(() => {
+    if (!playerScore) return null;
+    const others = rounds.filter((r) => r.id !== round.id);
+    const indexBefore = computeWhsForPlayer(playerScore.playerId, others, courses).index;
+    return playedToToday({ round, course, playerScore, indexBefore });
+  }, [playerScore, rounds, round, courses, course]);
 
   const exportData = useMemo(
     () => buildRoundExportData(round, course, players),
@@ -142,7 +168,10 @@ export function RecapScreen({
 
         <div className="mt-4 rounded-3xl border-2 border-og-accent-line bg-og-raised px-4 py-4 flex items-end justify-between">
           <div>
-            <div className="text-[11px] font-semibold tracking-wider text-og-muted">GROSS SCORE</div>
+            <div className="text-[11px] font-semibold tracking-wider text-og-muted inline-flex items-center gap-0.5">
+              GROSS SCORE
+              <StatHelp stat="gross" label="Gross" />
+            </div>
             <div className="text-6xl font-extrabold tabular-nums text-og-accent-text leading-none" data-control="recap-gross">
               {total || "—"}
             </div>
@@ -152,8 +181,14 @@ export function RecapScreen({
               {formatVsPar(vsPar)}
             </div>
             {player && (
-              <div className="mt-2 text-xs font-semibold px-2 py-1 rounded-full border border-og-accent-line text-og-accent-text">
-                OG Index {player.handicap}
+              <div className="mt-2 text-xs font-semibold px-2 py-1 rounded-full border border-og-accent-line text-og-accent-text" data-control="recap-index">
+                Your OG Index {player.handicap}
+              </div>
+            )}
+            {playedTo && (
+              <div className="mt-1 text-[11px] font-semibold text-og-muted" data-control="recap-played-to">
+                Played to ~{playedTo.value.toFixed(1)} today
+                <span className="block font-medium">{playedTo.caption}</span>
               </div>
             )}
           </div>
@@ -162,30 +197,39 @@ export function RecapScreen({
         <div className="mt-3 grid grid-cols-3 gap-2">
           <StatTile
             label="PUTTS"
+            help="putts"
             value={stats.putts == null ? "—" : String(stats.putts)}
             sub={stats.puttsHoles ? `${(stats.putts! / stats.puttsHoles).toFixed(1)} per hole` : undefined}
           />
           <StatTile
             label="GREENS"
+            help="greens"
             value={stats.gir ? `${stats.gir.num}/${stats.gir.den}` : "—"}
-            sub={stats.gir ? `GIR ${stats.gir.pct}%` : undefined}
+            sub={stats.gir ? `${stats.gir.pct}%` : undefined}
           />
           <StatTile
             label="FAIRWAYS"
+            help="fairways"
             value={stats.fir ? `${stats.fir.num}/${stats.fir.den}` : "—"}
-            sub={stats.fir ? `FIR ${stats.fir.pct}%` : undefined}
+            sub={
+              stats.fir
+                ? `${stats.fir.pct}%${stats.firMisses ? ` · ${stats.firMisses}` : ""}`
+                : undefined
+            }
           />
           <StatTile
             label="SCRAMBLE"
+            help="scramble"
             value={stats.scramble ? `${stats.scramble.num}/${stats.scramble.den}` : "—"}
             sub={stats.scramble ? "par saved" : undefined}
           />
           <StatTile
             label="PENALTIES"
+            help="penalties"
             value={stats.penalties == null ? "—" : String(stats.penalties)}
             sub={stats.penaltyHoles.length ? `holes ${stats.penaltyHoles.join(", ")}` : undefined}
           />
-          <StatTile label="NET" value={net == null ? "—" : String(net)} sub="adjusted" />
+          <StatTile label="NET" help="net" value={net == null ? "—" : String(net)} sub="adjusted" />
         </div>
 
         <div className="mt-3 rounded-2xl border border-og-border bg-og-surface p-3">
@@ -220,25 +264,15 @@ export function RecapScreen({
         >
           Share round
         </button>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={pdfOrImage}
-            disabled={busy}
-            data-control="recap-pdf"
-            className="h-12 rounded-2xl border-2 border-og-accent-line text-og-accent-text font-bold"
-          >
-            PDF / Image
-          </button>
-          <button
-            type="button"
-            onClick={onDone}
-            data-control="recap-home"
-            className="h-12 rounded-2xl border-2 border-og-border text-og-text font-bold"
-          >
-            Back to Home
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={pdfOrImage}
+          disabled={busy}
+          data-control="recap-pdf"
+          className="mt-2 w-full h-12 rounded-2xl border-2 border-og-accent-line text-og-accent-text font-bold"
+        >
+          PDF / Image
+        </button>
       </div>
       <div ref={scorecardRef} aria-hidden="true" className="fixed left-[-10000px] top-0 pointer-events-none">
         <RoundScorecard data={exportData} />

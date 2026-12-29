@@ -13,6 +13,7 @@ import {
   indexFromDifferentials,
   netDoubleBogey,
   nineHoleCourseHandicap,
+  playedToToday,
   round1,
   scoreDifferential,
   strokesReceived,
@@ -248,5 +249,52 @@ describe("stored player index (mixed legacy + WHS)", () => {
     expect(once[0].startingHandicap).toBe(12.3); // old value never lost
     expect(once[0].handicap).toBe(18);
     expect(recalculateAllHandicaps(once, rs, [course])).toBe(once);
+  });
+});
+
+describe("playedToToday", () => {
+  it("returns the 18-hole score differential from existing WHS helpers", () => {
+    const r = round(all(5), { d: 1 });
+    const played = playedToToday({
+      round: r,
+      course,
+      playerScore: r.playerScores[0],
+      indexBefore: null,
+    });
+    // par+5 never binds on a bogey; AGS 90, rating 70, slope 113 → 20.0
+    expect(played).toEqual({ value: 20, kind: "18", caption: "18-hole score differential" });
+  });
+
+  it("uses 9 + expected when an Index exists, else labels the 9-hole differential", () => {
+    const nine = round(all(5, 9), { d: 4 });
+    const withIndex = playedToToday({
+      round: nine,
+      course,
+      playerScore: nine.playerScores[0],
+      indexBefore: 18,
+    });
+    expect(withIndex?.kind).toBe("9+expected");
+    expect(withIndex?.caption).toBe("9 holes + expected");
+    expect(withIndex?.value).toBe(round1(45 - 35 + expectedNineHoleDifferential(18)));
+
+    const noIndex = playedToToday({
+      round: nine,
+      course,
+      playerScore: nine.playerScores[0],
+      indexBefore: null,
+    });
+    expect(noIndex).toEqual({ value: 10, kind: "9", caption: "9-hole differential" });
+  });
+
+  it("omits the figure when the round has no tee rating or slope", () => {
+    const legacy = round(all(5), { d: 1, tee: null });
+    expect(
+      playedToToday({
+        round: legacy,
+        course,
+        playerScore: legacy.playerScores[0],
+        indexBefore: 18,
+      })
+    ).toBeNull();
   });
 });

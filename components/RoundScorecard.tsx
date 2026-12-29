@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import type { RoundExportData } from "@/lib/roundExport";
+import { formatExportSummaryLines, type RoundExportData } from "@/lib/roundExport";
 import {
   SCORE_MARK_LEGEND,
   isCircleMark,
@@ -337,6 +337,23 @@ export function RoundScorecard({ data }: RoundScorecardProps) {
             )}
 
             <Legend />
+            <div
+              data-export-stats={player.name}
+              style={{
+                marginTop: 12,
+                padding: "10px 12px",
+                backgroundColor: "#f0f7f0",
+                borderRadius: 8,
+                fontSize: 12,
+                lineHeight: 1.45,
+                color: "#051b14",
+              }}
+            >
+              <div style={{ fontWeight: 700, marginBottom: 4 }}>Round stats</div>
+              {formatExportSummaryLines(player.summary).map((line) => (
+                <div key={line}>{line}</div>
+              ))}
+            </div>
           </div>
         );
       })}

@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { ActiveRound, Course, Round, ShotLog } from "./types";
 import {
+  applyFairwayChoice,
   commitFastDraft,
   defaultFastDraft,
   deriveDetailedHoleDetail,
   detailsForSavedPlayer,
+  draftFromDetail,
+  fairwayChoiceOf,
+  girPlainLabel,
   inferGir,
   manualBlurAction,
   parseManualScore,
@@ -90,6 +94,40 @@ describe("Fast draft commit", () => {
     expect(committed?.detail.puttsSource).toBe("entered");
     expect(committed?.detail.fir).toBe(false);
     expect(committed?.detail.gir).toBe(true);
+  });
+
+  it("stores Left / Hit / Right and clears a second tap", () => {
+    const hit = applyFairwayChoice(defaultFastDraft(4), "hit");
+    expect(hit).toMatchObject({ fir: true });
+    expect(hit.teeMiss).toBeUndefined();
+    const left = applyFairwayChoice(hit, "left");
+    expect(left).toMatchObject({ fir: false, teeMiss: "L" });
+    const cleared = applyFairwayChoice(left, "left");
+    expect(cleared.fir).toBeUndefined();
+    expect(cleared.teeMiss).toBeUndefined();
+    expect(fairwayChoiceOf(true)).toBe("hit");
+    expect(fairwayChoiceOf(false, "R")).toBe("right");
+    expect(fairwayChoiceOf(false)).toBeNull();
+  });
+
+  it("commits Left / Hit / Right and leaves a blank fairway untracked", () => {
+    const left = commitFastDraft({ ...defaultFastDraft(4), fir: false, teeMiss: "L" }, 1, 4);
+    expect(left?.detail).toMatchObject({ fir: false, teeMiss: "L" });
+    const hit = commitFastDraft({ ...defaultFastDraft(4), fir: true }, 1, 4);
+    expect(hit?.detail.fir).toBe(true);
+    expect(hit?.detail.teeMiss).toBeUndefined();
+    const blank = commitFastDraft(defaultFastDraft(4), 1, 4);
+    expect(blank?.detail.fir).toBeUndefined();
+    expect(blank?.detail.teeMiss).toBeUndefined();
+    const restored = draftFromDetail(left?.detail, 4, 4);
+    expect(restored).toMatchObject({ fir: false, teeMiss: "L" });
+  });
+
+  it("uses plain GIR words from par", () => {
+    expect(girPlainLabel(true, 4)).toBe("On green in 2 ✓");
+    expect(girPlainLabel(false, 4)).toBe("Missed green in regulation");
+    expect(girPlainLabel(true, 3)).toBe("On green in 1 ✓");
+    expect(girPlainLabel(true, 5)).toBe("On green in 3 ✓");
   });
 
   it("does not invent a score when the draft has none", () => {
@@ -250,6 +288,36 @@ describe("recap stats", () => {
     expect(stats.putts).toBeNull();
     expect(stats.gir).toBeNull();
     expect(stats.fir).toBeNull();
+  });
+
+  it("counts FIR from Hit / Left / Right, skips blanks, and still counts old boolean misses", () => {
+    const details = [
+      { holeNumber: 1, entry: "fast" as const, fir: true },
+      { holeNumber: 2, entry: "fast" as const, fir: false, teeMiss: "L" as const },
+      { holeNumber: 3, entry: "fast" as const, fir: false, teeMiss: "R" as const },
+      { holeNumber: 4, entry: "fast" as const },
+      { holeNumber: 5, entry: "fast" as const, fir: false },
+    ];
+    const scores = [
+      { holeNumber: 1, score: 4 },
+      { holeNumber: 2, score: 5 },
+      { holeNumber: 3, score: 5 },
+      { holeNumber: 4, score: 4 },
+      { holeNumber: 5, score: 5 },
+    ];
+    const wide: Course = {
+      ...course,
+      holes: [
+        { number: 1, par: 4 },
+        { number: 2, par: 4 },
+        { number: 3, par: 5 },
+        { number: 4, par: 4 },
+        { number: 5, par: 4 },
+      ],
+    };
+    const stats = recapStats(details, scores, wide);
+    expect(stats.fir).toEqual({ num: 1, den: 4, pct: 25 });
+    expect(stats.firMisses).toBe("Misses: 1 left · 1 right");
   });
 });
 

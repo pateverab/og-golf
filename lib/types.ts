@@ -97,6 +97,7 @@ export interface HoleDetail {
   penalties?: number;
   pickedUp?: boolean;
   shots?: ShotLog[];
+  /** Tee-shot miss side. `L` / `R` with `fir: false`. Absent on old boolean misses. */
   teeMiss?: MissSide;
   lostBalls?: number;
   puttsSource?: PuttsSource;
@@ -131,6 +132,8 @@ export interface FastHoleDraft {
   putts: number;
   puttsSource: PuttsSource;
   fir?: boolean;
+  /** Left / right miss when `fir` is false. Absent when Hit, blank, or an old Yes/No miss. */
+  teeMiss?: MissSide;
   girOverride?: boolean;
   penalties: number;
   pickedUp?: boolean;

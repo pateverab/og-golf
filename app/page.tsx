@@ -23,6 +23,8 @@ export default function GolfScoreTracker() {
         round={recapRound}
         course={recapCourse}
         players={app.players}
+        rounds={app.rounds}
+        courses={app.courses}
         meId={app.meId}
         onDone={() => {
           app.setRecapRoundId(null);

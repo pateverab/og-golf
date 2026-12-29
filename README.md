@@ -12,7 +12,7 @@ All data is stored locally in your browser using localStorage. No accounts, no s
 - Add, edit, view, and delete players
 - Automatic handicap / OG index calculation based on rounds played
 - Start rounds with one or more players (18 holes, or front / back 9, any starting hole)
-- **Fast scoring (default):** pick the hole score (starts on par), putts (start at 2), optional Fairway Yes/No on par 4s and 5s, optional Penalty, then **Next**. A typical hole is 1–3 taps. The mode is chosen at Start Round and remembered
+- **Fast scoring (default):** pick the hole score (starts on par), putts (start at 2), optional Drive: fairway? Left / Hit / Right on par 4s and 5s (tap again to clear; blank is not tracked), optional Penalty, then **Next**. A typical hole is 1–3 taps. The mode is chosen at Start Round and remembered
 - **Detailed (optional):** Live stroke clicker, one player at a time: a huge **+1 Stroke** in the thumb zone, Undo, **+1 Penalty**, and **Hole Out**, which commits the score, jumps to the next player who hasn't scored, and moves to the next hole once everyone is in. Finish now saves the lie log and derived putts / GIR / FIR
 - Player chips on multiplayer rounds show each player's live / holed-out state; tap one to switch whose clicker is shown
 - **+1 Stroke needs a lie**: pick Tee, Fairway, Rough, Bunker, Green or Other first (stroke 1 starts on Tee; every later shot, putts included, needs a fresh chip). +1 Penalty, Undo and Hole Out never need a lie

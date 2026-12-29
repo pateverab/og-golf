@@ -8,6 +8,7 @@ import type {
   FastHoleDraft,
   HoleDetail,
   HoleEntry,
+  MissSide,
   PuttsSource,
   ScoringMode,
   ShotLog,
@@ -63,6 +64,63 @@ export function girExplanation(score: number, putts: number, par: number): strin
   return `auto: ${score} − ${putts} putts = on in ${onIn}${onIn <= need ? "" : ` (need ${need})`}`;
 }
 
+/** Plain-English GIR line for the hole screen. */
+export function girPlainLabel(gir: boolean | null, par: number): string {
+  if (gir == null) return "Green result unknown";
+  const need = Math.max(1, par - 2);
+  return gir ? `On green in ${need} ✓` : "Missed green in regulation";
+}
+
+export type FairwayChoice = "left" | "hit" | "right";
+
+/** Map stored FIR + miss side to the Fast Left / Hit / Right control. Old `fir: false` has no side. */
+export function fairwayChoiceOf(fir: boolean | undefined, teeMiss?: MissSide): FairwayChoice | null {
+  if (fir === true) return "hit";
+  if (fir === false && teeMiss === "L") return "left";
+  if (fir === false && teeMiss === "R") return "right";
+  return null;
+}
+
+export function applyFairwayChoice(
+  draft: FastHoleDraft,
+  choice: FairwayChoice
+): FastHoleDraft {
+  const current = fairwayChoiceOf(draft.fir, draft.teeMiss);
+  if (current === choice) {
+    const next = { ...draft };
+    delete next.fir;
+    delete next.teeMiss;
+    return next;
+  }
+  if (choice === "hit") {
+    const next = { ...draft, fir: true };
+    delete next.teeMiss;
+    return next;
+  }
+  return { ...draft, fir: false, teeMiss: choice === "left" ? "L" : "R" };
+}
+
+export function firMissLabel(detail: Pick<HoleDetail, "fir" | "teeMiss"> | undefined): string {
+  if (!detail || detail.fir == null) return "—";
+  if (detail.fir) return "Hit";
+  if (detail.teeMiss === "L") return "Left";
+  if (detail.teeMiss === "R") return "Right";
+  return "Miss";
+}
+
+export function firMissSummary(details: HoleDetail[] | undefined, par45: Set<number>): string | null {
+  const list = details || [];
+  let left = 0;
+  let right = 0;
+  for (const d of list) {
+    if (!par45.has(d.holeNumber) || d.fir !== false) continue;
+    if (d.teeMiss === "L") left += 1;
+    else if (d.teeMiss === "R") right += 1;
+  }
+  if (left === 0 && right === 0) return null;
+  return `Misses: ${left} left · ${right} right`;
+}
+
 export function clampPutts(putts: number, score: number | null): number {
   const max = score == null ? MAX_PUTTS : Math.min(MAX_PUTTS, Math.max(0, score));
   if (!Number.isFinite(putts)) return Math.min(DEFAULT_PUTTS, max);
@@ -88,6 +146,7 @@ export function draftFromDetail(detail: HoleDetail | undefined, score: number | 
     putts: clampPutts(putts, nextScore),
     puttsSource: detail?.puttsSource ?? (detail?.putts != null ? "entered" : "default"),
     ...(detail?.fir !== undefined ? { fir: detail.fir } : {}),
+    ...(detail?.teeMiss === "L" || detail?.teeMiss === "R" ? { teeMiss: detail.teeMiss } : {}),
     ...(detail?.girSource === "override" && detail.gir !== undefined ? { girOverride: detail.gir } : {}),
     penalties: detail?.penalties ?? 0,
     ...(detail?.pickedUp ? { pickedUp: true } : {}),
@@ -141,7 +200,12 @@ export function commitFastDraft(
     girSource,
     penalties: Math.max(0, Math.min(score - 1, draft.penalties)),
   };
-  if (par >= 4 && draft.fir !== undefined) detail.fir = draft.fir;
+  if (par >= 4 && draft.fir !== undefined) {
+    detail.fir = draft.fir;
+    if (draft.fir === false && (draft.teeMiss === "L" || draft.teeMiss === "R")) {
+      detail.teeMiss = draft.teeMiss;
+    }
+  }
   return { score, detail };
 }
 
@@ -233,12 +297,17 @@ export function deriveDetailedHoleDetail(args: {
   const penalties = log.filter((s) => s.penalty).length;
 
   let fir: boolean | undefined;
+  let teeMiss: MissSide | undefined;
   if (par >= 4) {
     const afterTee = log.find((s) => s.stroke === 2);
     if (!afterTee) fir = undefined;
     else if (log[0]?.penalty && afterTee.lie === "tee") fir = false;
     else if (afterTee.lie === "fairway") fir = true;
     else if (afterTee.lie) fir = false;
+    const teeShot = log[0];
+    if (fir === false && (teeShot?.miss === "L" || teeShot?.miss === "R")) {
+      teeMiss = teeShot.miss;
+    }
   }
 
   let gir: boolean | undefined;
@@ -258,6 +327,7 @@ export function deriveDetailedHoleDetail(args: {
     penalties,
   };
   if (fir !== undefined) detail.fir = fir;
+  if (teeMiss) detail.teeMiss = teeMiss;
   if (gir !== undefined) {
     detail.gir = gir;
     detail.girSource = "derived";
@@ -345,6 +415,7 @@ export function recapStats(details: HoleDetail[] | undefined, scores: { holeNumb
     puttsHoles: knownPutts.length,
     gir: ratio(knownGir.filter((d) => d.gir).length, knownGir.length),
     fir: ratio(knownFir.filter((d) => d.fir).length, knownFir.length),
+    firMisses: firMissSummary(list, par45),
     scramble: ratio(scrambled.length, missedGir.length),
     penalties: penalties.length ? penalties.reduce((s, d) => s + (d.penalties ?? 0), 0) : null,
     penaltyHoles: penalties.filter((d) => (d.penalties ?? 0) > 0).map((d) => d.holeNumber),

@@ -23,6 +23,8 @@ import {
 import { OG_INDEX_LABEL, computeWhsForPlayer, countingRecords, indexPairLabel } from "@/lib/whs";
 import { resolveTheme } from "@/lib/theme";
 import { optionPillClass } from "@/lib/selectable";
+import { StatHelp } from "@/components/StatHelp";
+import type { StatHelpKey } from "@/lib/statHelp";
 
 /** rgb()/rgba() string for an og-* theme token (see app/globals.css). */
 function themeColor(varName: string, alpha = 1): string {
@@ -52,18 +54,23 @@ function StatTile({
   sub,
   control,
   tone,
+  help,
 }: {
   label: string;
   value: string;
   sub?: string;
   control?: string;
   tone?: "success" | "danger";
+  help?: StatHelpKey;
 }) {
   const valueClass =
     tone === "success" ? "text-og-success" : tone === "danger" ? "text-og-danger" : "text-og-text";
   return (
     <div className="golf-card rounded-2xl p-4" data-control={control}>
-      <div className="text-[10px] uppercase tracking-wider text-og-muted">{label}</div>
+      <div className="text-[10px] uppercase tracking-wider text-og-muted inline-flex items-center gap-0.5">
+        {label}
+        {help && <StatHelp stat={help} label={label} />}
+      </div>
       <div className={`text-2xl font-semibold tabular-nums mt-1 ${valueClass}`}>{value}</div>
       {sub && <div className="text-[10px] text-og-muted mt-1 leading-snug">{sub}</div>}
     </div>
@@ -334,12 +341,14 @@ export function PlayerStatsView({
                 value={holeStats.puttsPerRound == null ? "—" : String(holeStats.puttsPerRound)}
                 sub={holeStats.puttsRounds ? coverageLabel(holeStats.puttsRounds) : "No putts saved yet"}
                 control="stats-putts-round"
+                help="putts"
               />
               <StatTile
                 label="Putts / hole"
                 value={holeStats.puttsPerHole == null ? "—" : String(holeStats.puttsPerHole)}
                 sub={holeStats.puttsHoles ? `${holeStats.puttsHoles} holes` : undefined}
                 control="stats-putts-hole"
+                help="putts"
               />
               <StatTile
                 label="3-putts"
@@ -352,7 +361,7 @@ export function PlayerStatsView({
                 control="stats-3putts"
               />
               <StatTile
-                label="GIR"
+                label="Greens"
                 value={holeStats.gir ? `${holeStats.gir.pct}%` : "—"}
                 sub={
                   holeStats.gir
@@ -360,19 +369,25 @@ export function PlayerStatsView({
                     : "No greens saved yet"
                 }
                 control="stats-gir"
+                help="greens"
               />
               <StatTile
                 label="Fairways"
                 value={holeStats.fir ? `${holeStats.fir.pct}%` : "—"}
                 sub={
                   holeStats.fir
-                    ? `${holeStats.fir.num}/${holeStats.fir.den} par 4/5 · ${coverageLabel(holeStats.firRounds)}`
+                    ? `${holeStats.fir.num}/${holeStats.fir.den} par 4/5 · ${coverageLabel(holeStats.firRounds)}${
+                        holeStats.firMissLeft + holeStats.firMissRight > 0
+                          ? ` · Misses: ${holeStats.firMissLeft} left · ${holeStats.firMissRight} right`
+                          : ""
+                      }`
                     : "No fairways saved yet"
                 }
                 control="stats-fir"
+                help="fairways"
               />
               <StatTile
-                label="Scrambling"
+                label="Scramble"
                 value={holeStats.scramble ? `${holeStats.scramble.pct}%` : "—"}
                 sub={
                   holeStats.scramble
@@ -380,12 +395,14 @@ export function PlayerStatsView({
                     : "Needs missed-green holes"
                 }
                 control="stats-scramble"
+                help="scramble"
               />
               <StatTile
                 label="Penalties / round"
                 value={holeStats.penaltiesPerRound == null ? "—" : String(holeStats.penaltiesPerRound)}
                 sub={holeStats.penaltyRounds ? coverageLabel(holeStats.penaltyRounds) : "No penalties saved yet"}
                 control="stats-penalties"
+                help="penalties"
               />
               <StatTile
                 label="Par 3 avg"

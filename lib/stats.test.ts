@@ -344,6 +344,39 @@ describe("hole-detail stat formulas and denominators", () => {
     expect(stats.fir?.pct).toBe(83);
   });
 
+  it("FIR % counts Left / Right as tracked misses and skips blank fairways", () => {
+    const scores = scoresFor(course, 9, 4);
+    const details = detailsFor(scores, course, (hole, par) => ({
+      holeNumber: hole,
+      entry: "fast" as const,
+      putts: 2,
+      gir: true,
+      penalties: 0,
+      ...(par >= 4
+        ? hole === 1
+          ? { fir: true }
+          : hole === 3
+            ? { fir: false, teeMiss: "L" as const }
+            : hole === 4
+              ? { fir: false, teeMiss: "R" as const }
+              : hole === 5
+                ? {}
+                : { fir: false }
+        : {}),
+    }));
+    const round = makeRound("fir-sides", {
+      date: "2026-05-04T12:00:00.000Z",
+      length: 9,
+      scores,
+      details,
+    });
+    const stats = holeDetailStats("p1", [round], [course]);
+    // Front nine par 4/5: holes 1,3,4,5,7,8,9. Hole 5 blank → 6 known. Hit only hole 1.
+    expect(stats.fir).toEqual({ num: 1, den: 6, pct: 17 });
+    expect(stats.firMissLeft).toBe(1);
+    expect(stats.firMissRight).toBe(1);
+  });
+
   it("scrambling is par or better after a missed GIR", () => {
     const scores = [
       { holeNumber: 1, score: 4 }, // par, missed GIR → save
