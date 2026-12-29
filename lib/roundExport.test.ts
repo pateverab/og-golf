@@ -176,5 +176,12 @@ describe("export recap stats", () => {
     expect(text).toContain("FAIRWAYS");
     expect(text).toContain("NET");
     expect(text).toContain("HANDICAP SCORE");
+    expect(text).toContain("SCORECARD");
+    expect(text).toContain("birdie");
+    expect(text).toContain("double+");
+    expect(text).not.toContain("—");
+    expect(text).not.toContain("·");
+    expect(text).not.toContain("○");
+    expect(text).not.toContain("□");
   });
 });
