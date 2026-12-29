@@ -190,7 +190,7 @@ export function PlayHoleShell({
       className="og-play-shell bg-og-bg text-og-text"
       data-play-root
     >
-      {/* Top bar: course, hole, par, Card, Quit */}
+      {/* Top bar: course, hole, par, Card, Pause */}
       <header className="flex-none w-full max-w-xl mx-auto px-3 pt-[clamp(4px,1dvh,10px)] pb-[clamp(4px,1dvh,8px)] flex items-center gap-1.5">
         <div className="min-w-0 flex-1">
           <div className="text-[11px] font-medium tracking-wider text-og-accent-text truncate">

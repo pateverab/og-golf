@@ -17,7 +17,7 @@ export interface QuitRoundModalProps {
 }
 
 /**
- * "Quit this round?" — Save and continue later / Start this round again /
+ * "Leave this round?" — Save & finish later / Start this round again /
  * Quit and delete. Destructive choices need a second, in-modal confirm step
  * (with Back); Cancel, ×, Escape, or a tap outside change nothing. Sized to
  * fit a 375x553 viewport with no scroller, and the backdrop never pans the

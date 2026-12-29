@@ -1395,7 +1395,7 @@ export default function GolfScoreTracker() {
               </div>
             )}
 
-            {rounds.length === 0 && (
+            {rounds.length === 0 && !(activeRound && roundPaused) && (
               <div className="golf-card p-10 text-center rounded-3xl text-og-muted">
                 No rounds recorded yet. Start one from the Home tab.
               </div>
