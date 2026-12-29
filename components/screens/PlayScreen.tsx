@@ -28,9 +28,12 @@ export function PlayScreen({ app }: { app: GolfApp }) {
     commitFastHole,
     setCurrentHole,
     saveActiveRound,
+    savePartialRound,
     pauseActiveRound,
     restartActiveRound,
     deleteActiveRound,
+    canFinishPartial,
+    partialHolesPlayed,
     meId,
     storageSaveFailed,
     backupNow,
@@ -73,6 +76,9 @@ export function PlayScreen({ app }: { app: GolfApp }) {
         onPause={pauseActiveRound}
         onRestart={restartActiveRound}
         onDelete={deleteActiveRound}
+        canFinishPartial={canFinishPartial}
+        holesPlayed={partialHolesPlayed}
+        onFinishPartial={savePartialRound}
         focusPlayerId={focusPlayerIdForRound(activeRound, meId)}
         storageWarning={storageSaveFailed ? <StorageWarning compact onBackup={backupNow} /> : undefined}
         strokesThisHole={strokesThisHoleForRound({

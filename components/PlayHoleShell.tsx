@@ -65,6 +65,9 @@ export interface PlayHoleShellProps {
   onRestart: () => void;
   /** Quit → Quit and delete (already confirmed in the modal). */
   onDelete: () => void;
+  canFinishPartial?: boolean;
+  holesPlayed?: number;
+  onFinishPartial?: () => void;
   /** Single-player mode: whose clicker/strip/Total this screen shows (Me). */
   focusPlayerId?: string | null;
   /** Strokes received on the current hole (tee'd rounds only); null/0 shows nothing. */
@@ -119,6 +122,9 @@ export function PlayHoleShell({
   onPause,
   onRestart,
   onDelete,
+  canFinishPartial,
+  holesPlayed,
+  onFinishPartial,
   focusPlayerId,
   strokesThisHole,
   storageWarning,
@@ -517,6 +523,16 @@ export function PlayHoleShell({
           setQuitOpen(false);
           onDelete();
         }}
+        canFinishPartial={canFinishPartial}
+        holesPlayed={holesPlayed}
+        onFinishPartial={
+          onFinishPartial
+            ? () => {
+                setQuitOpen(false);
+                onFinishPartial();
+              }
+            : undefined
+        }
       />
 
       {cartLocked && <CartLockOverlay onUnlock={unlockCart} />}

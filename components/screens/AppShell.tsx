@@ -33,6 +33,9 @@ export function AppShell({ app }: { app: GolfApp }) {
     homeQuitOpen,
     restartActiveRound,
     deleteActiveRound,
+    savePartialRound,
+    canFinishPartial,
+    partialHolesPlayed,
     isCourseModalOpen,
     closeCourseModal,
     editingCourseId,
@@ -181,6 +184,9 @@ export function AppShell({ app }: { app: GolfApp }) {
             onSaveForLater={() => setHomeQuitOpen(false)}
             onRestart={restartActiveRound}
             onDelete={deleteActiveRound}
+            canFinishPartial={canFinishPartial}
+            holesPlayed={partialHolesPlayed}
+            onFinishPartial={savePartialRound}
           />
         )}
 

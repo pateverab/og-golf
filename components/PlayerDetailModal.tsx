@@ -9,6 +9,8 @@ import {
   getRoundFormatLabel,
 } from '@/lib/calculations';
 import type { Player, Round, Course, PlayerRoundScore } from '@/lib/types';
+import { RoundHoleDetail } from '@/components/RoundHoleDetail';
+import { partialTagLabel } from '@/lib/stats';
 
 interface PlayerDetailModalProps {
   isOpen: boolean;
@@ -63,6 +65,11 @@ export function PlayerDetailModal({
     <Modal isOpen={isOpen} onClose={onClose} title={`Round Details - ${player.name}`}>
       <div className="space-y-6">
         <div className="text-sm text-og-muted">{formatLabel}</div>
+        {round && partialTagLabel(round, player.id) && (
+          <div className="text-sm font-semibold text-og-live" data-control="round-partial-tag">
+            {partialTagLabel(round, player.id)}
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-4">
           <div className="bg-og-surface p-4 rounded-xl text-center">
@@ -116,6 +123,7 @@ export function PlayerDetailModal({
             </table>
           </div>
         </div>
+        {round && <RoundHoleDetail round={round} course={course} playerScore={playerScore} />}
       </div>
 
       <div className="mt-6 flex justify-end">

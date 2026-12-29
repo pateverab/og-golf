@@ -72,11 +72,32 @@ export function finishRoundMissingAlert(singlePlayer: boolean, missing: string[]
   );
 }
 
+export function scoredHolesForPartialSave(
+  activeRound: ActiveRound,
+  playerId: string | null
+): number {
+  if (playerId) return (activeRound.scores[playerId] || []).length;
+  return Math.max(0, ...activeRound.playerIds.map((pid) => (activeRound.scores[pid] || []).length), 0);
+}
+
+export function canSavePartialRound(args: {
+  activeRound: ActiveRound | null;
+  course: Course | null;
+  singlePlayer: boolean;
+  meId: string | null;
+}): boolean {
+  const { activeRound, course, singlePlayer, meId } = args;
+  if (!activeRound || !course) return false;
+  if (isActiveRoundFullyScored({ activeRound, course, singlePlayer, meId })) return false;
+  return scoredHolesForPartialSave(activeRound, singlePlayer ? meId : null) >= 1;
+}
+
 export function savedRoundFromActive(
   activeRound: ActiveRound,
   existing: Round | undefined,
   markComplete: boolean,
-  course?: Course | null
+  course?: Course | null,
+  opts?: { partial?: boolean; endedAtHole?: number }
 ): Round {
   const mode = scoringModeOf(activeRound);
   const playerScores: PlayerRoundScore[] = activeRound.playerIds.map((pid) => {
@@ -103,6 +124,12 @@ export function savedRoundFromActive(
     startingHole: activeRound.startingHole,
     ...(activeRound.tee ? { tee: activeRound.tee } : {}),
     ...(activeRound.scoringMode ? { scoringMode: activeRound.scoringMode } : {}),
+    ...(!markComplete && opts?.partial
+      ? {
+          partial: true,
+          ...(opts.endedAtHole != null ? { endedAtHole: opts.endedAtHole } : {}),
+        }
+      : {}),
   };
 }
 

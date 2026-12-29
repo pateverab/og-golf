@@ -64,6 +64,7 @@ import {
   savedRoundFromActive,
   startCourseNeedsTee as courseNeedsTee,
   strokesThisHoleForRound,
+  canSavePartialRound,
 } from "@/lib/roundFlow";
 import {
   buildBackup,
@@ -650,6 +651,44 @@ export function useGolfApp() {
     setActiveTab("home");
   };
 
+  /** Finish now: save holes already played as a partial round. Needs ≥1 scored hole. */
+  const savePartialRound = () => {
+    if (!activeRound) return;
+    const course = getCurrentCourse();
+    if (!course) return;
+    if (
+      !canSavePartialRound({
+        activeRound,
+        course,
+        singlePlayer,
+        meId,
+      })
+    ) {
+      return;
+    }
+
+    const existing = rounds.find((r) => r.id === activeRound.id);
+    const savedRound = savedRoundFromActive(activeRound, existing, false, course, {
+      partial: true,
+      endedAtHole: currentHole,
+    });
+
+    const updatedRounds = existing
+      ? rounds.map((r) => (r.id === savedRound.id ? savedRound : r))
+      : [...rounds, savedRound];
+    setRounds(updatedRounds);
+
+    setActiveRound(null);
+    setCurrentHole(1);
+    setRoundPaused(false);
+    setHomeQuitOpen(false);
+    setManualScorePlayers([]);
+    clearStoredActiveRound();
+    clearCartLock();
+    setViewingRoundId(savedRound.id);
+    setActiveTab("rounds");
+  };
+
   // ==================== QUIT (hole screen / resume banner) ====================
   /** Save and continue later: keep the ActiveRound (not completed, nothing added
    *  to history or stats) and park it on Home behind the resume banner. */
@@ -720,6 +759,18 @@ export function useGolfApp() {
     if (!course) {
       alert("Course for this round is missing.");
       return;
+    }
+
+    if (round.partial) {
+      setRounds((prev) =>
+        prev.map((r) => {
+          if (r.id !== roundId) return r;
+          const next = { ...r };
+          delete next.partial;
+          delete next.endedAtHole;
+          return next;
+        })
+      );
     }
 
     const resumed = resumedActiveRoundFromHistory(round, course);
@@ -969,6 +1020,7 @@ export function useGolfApp() {
     updateFastDraft,
     commitFastHole,
     saveActiveRound,
+    savePartialRound,
     pauseActiveRound,
     resumePausedRound,
     restartActiveRound,
@@ -987,6 +1039,17 @@ export function useGolfApp() {
     activeHolesInPlay,
     activeRoundFormatLabel,
     isPlaySurfaceActive,
+    canFinishPartial: canSavePartialRound({
+      activeRound,
+      course: currentCourseForActiveRound,
+      singlePlayer,
+      meId,
+    }),
+    partialHolesPlayed: activeRound
+      ? (singlePlayer && meId
+          ? (activeRound.scores[meId] || []).length
+          : Math.max(0, ...activeRound.playerIds.map((pid) => (activeRound.scores[pid] || []).length), 0))
+      : 0,
   };
 }
 

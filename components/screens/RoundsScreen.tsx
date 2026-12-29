@@ -9,6 +9,8 @@ import {
 } from "@/lib/calculations";
 import { roundFocusedOnPlayer } from "@/lib/me";
 import { formatTeeLabel } from "@/lib/tees";
+import { isPartialRound, partialTagLabel } from "@/lib/stats";
+import { RoundHoleDetail } from "@/components/RoundHoleDetail";
 import type { GolfApp } from "@/hooks/useGolfApp";
 
 export function RoundsScreen({ app }: { app: GolfApp }) {
@@ -79,10 +81,16 @@ export function RoundsScreen({ app }: { app: GolfApp }) {
                       <div className="text-sm text-og-muted mt-1">
                         {getRoundFormatLabel(viewingCourse, viewingRound)}
                       </div>
+                      {partialTagLabel(viewingRound, meId) && (
+                        <div className="text-sm font-semibold text-og-live mt-1" data-control="round-partial-tag">
+                          {partialTagLabel(viewingRound, meId)}
+                        </div>
+                      )}
                       {singlePlayer && meId && viewingRound.playerScores.some((ps) => ps.playerId === meId) && (() => {
                         const rec = myWhs?.records.find((r) => r.roundIds.includes(viewingRound.id));
                         let text: string;
                         if (!viewingRound.tee) text = "Legacy round, not counted for the WHS-style index.";
+                        else if (viewingRound.partial) text = "Partial round, not counted for the WHS-style index.";
                         else if (!viewingRound.completed) text = "Not counted until the round is finished.";
                         else if (rec) {
                           const ch = rec.courseHandicap === null ? "— (no index yet: par + 5 cap)" : String(rec.courseHandicap);
@@ -157,6 +165,7 @@ export function RoundsScreen({ app }: { app: GolfApp }) {
                             </div>
                           </div>
                           <div className="text-xs text-og-muted mt-1">{ps.scores.length} holes played</div>
+                          <RoundHoleDetail round={viewingRound} course={viewingCourse} playerScore={ps} />
                         </div>
                       );
                     })}
@@ -183,7 +192,9 @@ export function RoundsScreen({ app }: { app: GolfApp }) {
                       <button
                         type="button"
                         onClick={() =>
-                          round.completed ? setViewingRoundId(round.id) : resumeIncompleteRound(round.id)
+                          round.completed || isPartialRound(round)
+                            ? setViewingRoundId(round.id)
+                            : resumeIncompleteRound(round.id)
                         }
                         className="w-full text-left"
                       >
@@ -194,8 +205,13 @@ export function RoundsScreen({ app }: { app: GolfApp }) {
                           </div>
                           <div className="text-right">
                             <div className="text-sm text-og-accent-text"><RoundSummaryRight round={round} singlePlayer={singlePlayer} courses={courses} meId={meId} /></div>
-                            <div className={`text-xs mt-0.5 ${round.completed ? "text-og-success" : "text-og-live"}`}>
-                              {round.completed ? "Completed" : "In progress"}
+                            <div
+                              className={`text-xs mt-0.5 ${round.completed ? "text-og-success" : "text-og-live"}`}
+                              data-control={partialTagLabel(round, meId) ? "round-partial-tag" : undefined}
+                            >
+                              {round.completed
+                                ? "Completed"
+                                : partialTagLabel(round, meId) ?? "In progress"}
                             </div>
                           </div>
                         </div>
