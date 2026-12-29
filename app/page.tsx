@@ -4,6 +4,7 @@ import { useGolfApp } from "@/hooks/useGolfApp";
 import { PlayScreen } from "@/components/screens/PlayScreen";
 import { AppShell } from "@/components/screens/AppShell";
 import { RecapScreen } from "@/components/screens/RecapScreen";
+import { isPartialRound } from "@/lib/stats";
 
 export default function GolfScoreTracker() {
   const app = useGolfApp();
@@ -15,9 +16,14 @@ export default function GolfScoreTracker() {
     return <PlayScreen app={app} />;
   }
 
-  const recapRound = app.recapRoundId ? app.rounds.find((r) => r.id === app.recapRoundId) : null;
+  const finishedRecap = app.recapRoundId ? app.rounds.find((r) => r.id === app.recapRoundId) : null;
+  const historyRound = app.viewingRoundId ? app.rounds.find((r) => r.id === app.viewingRoundId) : null;
+  const historyRecap =
+    historyRound && (historyRound.completed || isPartialRound(historyRound)) ? historyRound : null;
+  const recapRound = finishedRecap ?? historyRecap;
   const recapCourse = recapRound ? app.courses.find((c) => c.id === recapRound.courseId) : null;
   if (recapRound && recapCourse) {
+    const fromHistory = !finishedRecap && Boolean(historyRecap);
     return (
       <RecapScreen
         round={recapRound}
@@ -26,7 +32,13 @@ export default function GolfScoreTracker() {
         rounds={app.rounds}
         courses={app.courses}
         meId={app.meId}
+        showDetails={fromHistory}
         onDone={() => {
+          if (fromHistory) {
+            app.setViewingRoundId(null);
+            app.setActiveTab("rounds");
+            return;
+          }
           app.setRecapRoundId(null);
           app.setActiveTab("home");
         }}

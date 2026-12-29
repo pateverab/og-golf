@@ -8,11 +8,14 @@ import {
   getScoreVsParForPlayerInRound,
   getTotalScoreForPlayerInRound,
 } from "@/lib/calculations";
-import { adjustedGrossScore, computeWhsForPlayer, playedToToday } from "@/lib/whs";
+import { computeWhsForPlayer, playedToToday, recapNetFigures } from "@/lib/whs";
 import { recapStats } from "@/lib/scoring";
 import { MarkedScore } from "@/components/MarkedScore";
 import { RoundScorecard } from "@/components/RoundScorecard";
+import { RoundHoleDetail } from "@/components/RoundHoleDetail";
 import { StatHelp } from "@/components/StatHelp";
+import { formatTeeLabel } from "@/lib/tees";
+import { partialTagLabel } from "@/lib/stats";
 import {
   buildRoundExportData,
   captureScorecardImage,
@@ -61,6 +64,7 @@ export function RecapScreen({
   courses,
   meId,
   onDone,
+  showDetails = false,
 }: {
   round: Round;
   course: Course;
@@ -69,6 +73,8 @@ export function RecapScreen({
   courses: Course[];
   meId: string | null;
   onDone: () => void;
+  /** Past-round view: keep differentials and per-hole detail reachable. */
+  showDetails?: boolean;
 }) {
   const playerScore = mePlayerScoreInRound(round, meId) ?? round.playerScores[0];
   const player = players.find((p) => p.id === playerScore?.playerId);
@@ -83,11 +89,22 @@ export function RecapScreen({
   const front = holes.filter((h) => h.number <= 9);
   const back = holes.filter((h) => h.number > 9);
   const scoreOn = (n: number) => playerScore?.scores.find((s) => s.holeNumber === n)?.score ?? null;
-  const played = holes.flatMap((h) => {
-    const score = scoreOn(h.number);
-    return score == null ? [] : [{ par: h.par, score, strokeIndex: h.strokeIndex }];
-  });
-  const net = played.length === holes.length ? adjustedGrossScore(played, null) : null;
+  const figures = playerScore ? recapNetFigures({ round, course, playerScore }) : { net: null, handicapScore: null, courseHandicap: null };
+  const detailsNote = useMemo(() => {
+    if (!showDetails || !playerScore) return null;
+    if (!round.tee) return "Legacy round, not counted for the WHS-style index.";
+    if (round.partial) return "Partial round, not counted for the WHS-style index.";
+    if (!round.completed) return "Not counted until the round is finished.";
+    const whs = computeWhsForPlayer(playerScore.playerId, rounds, courses);
+    const rec = whs.records.find((r) => r.roundIds.includes(round.id));
+    if (rec) {
+      const ch = rec.courseHandicap === null ? "— (no index yet: par + 5 cap)" : String(rec.courseHandicap);
+      const how = rec.method === "9+expected" ? " · 9 holes + expected score" : rec.method === "9+9" ? " · two nines combined" : "";
+      return `Course handicap ${ch} · Adjusted gross (NDB) ${rec.adjustedGross} · Differential ${rec.differential.toFixed(1)}${how}`;
+    }
+    if (whs.pendingRoundIds.includes(round.id)) return "9 holes: waiting for another nine to combine (no index yet).";
+    return "Not counted (not every hole in play was scored).";
+  }, [showDetails, playerScore, round, rounds, courses]);
   const sum = (list: typeof holes) => list.reduce((acc, h) => acc + (scoreOn(h.number) ?? 0), 0);
 
   const playedTo = useMemo(() => {
@@ -98,8 +115,8 @@ export function RecapScreen({
   }, [playerScore, rounds, round, courses, course]);
 
   const exportData = useMemo(
-    () => buildRoundExportData(round, course, players),
-    [round, course, players]
+    () => buildRoundExportData(round, course, players, rounds),
+    [round, course, players, rounds]
   );
 
   const where =
@@ -150,11 +167,18 @@ export function RecapScreen({
       <div className="max-w-xl mx-auto px-4 pt-[max(16px,env(safe-area-inset-top))]">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <div className="text-[11px] font-semibold tracking-[2px] text-og-accent-text">ROUND COMPLETE</div>
+            <div className="text-[11px] font-semibold tracking-[2px] text-og-accent-text">
+              {round.partial ? "PARTIAL ROUND" : "ROUND COMPLETE"}
+            </div>
             <div className="text-sm text-og-muted mt-1">
               {course.name} · {getRoundFormatLabel(course, round)} · {dateLabel}
               {round.scoringMode === "fast" ? " · Fast mode" : round.scoringMode === "detailed" ? " · Detailed" : ""}
             </div>
+            {partialTagLabel(round, playerScore?.playerId) && (
+              <div className="text-sm font-semibold text-og-live mt-1" data-control="round-partial-tag">
+                {partialTagLabel(round, playerScore?.playerId)}
+              </div>
+            )}
           </div>
           <button
             type="button"
@@ -180,9 +204,9 @@ export function RecapScreen({
             <div className={`text-2xl font-bold tabular-nums ${vsPar > 0 ? "text-og-danger" : vsPar < 0 ? "text-og-success" : "text-og-accent-text"}`}>
               {formatVsPar(vsPar)}
             </div>
-            {player && (
+            {(round.tee?.indexAtStart ?? player?.handicap) != null && (
               <div className="mt-2 text-xs font-semibold px-2 py-1 rounded-full border border-og-accent-line text-og-accent-text" data-control="recap-index">
-                Your OG Index {player.handicap}
+                Your OG Index {round.tee?.indexAtStart ?? player?.handicap}
               </div>
             )}
             {playedTo && (
@@ -229,7 +253,18 @@ export function RecapScreen({
             value={stats.penalties == null ? "—" : String(stats.penalties)}
             sub={stats.penaltyHoles.length ? `holes ${stats.penaltyHoles.join(", ")}` : undefined}
           />
-          <StatTile label="NET" help="net" value={net == null ? "—" : String(net)} sub="adjusted" />
+          <StatTile
+            label="NET"
+            help="net"
+            value={figures.net == null ? "—" : String(figures.net)}
+            sub={figures.courseHandicap == null ? undefined : `CH ${figures.courseHandicap}`}
+          />
+          <StatTile
+            label="HANDICAP SCORE"
+            help="handicapScore"
+            value={figures.handicapScore == null ? "—" : String(figures.handicapScore)}
+            sub="adjusted"
+          />
         </div>
 
         <div className="mt-3 rounded-2xl border border-og-border bg-og-surface p-3">
@@ -254,6 +289,28 @@ export function RecapScreen({
         </div>
 
         <div className="mt-3 rounded-2xl border border-og-border bg-og-raised px-3 py-3 text-sm">{where}</div>
+
+        {showDetails && playerScore && (
+          <div className="mt-3 rounded-2xl border border-og-border bg-og-surface p-3" data-control="recap-details">
+            <div className="text-[11px] font-semibold tracking-wider text-og-muted mb-2">DETAILS</div>
+            {detailsNote && (
+              <div className="text-sm text-og-text tabular-nums mb-2" data-control="round-whs">
+                {detailsNote}
+              </div>
+            )}
+            {round.tee && (
+              <div className="text-sm text-og-muted flex items-center gap-1.5 mb-2" data-control="round-tee">
+                <span
+                  className="inline-block w-3 h-3 rounded-full border border-og-border"
+                  style={{ backgroundColor: round.tee.color }}
+                  aria-hidden="true"
+                />
+                {formatTeeLabel(round.tee)}
+              </div>
+            )}
+            <RoundHoleDetail round={round} course={course} playerScore={playerScore} />
+          </div>
+        )}
 
         <button
           type="button"

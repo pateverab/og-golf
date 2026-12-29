@@ -10,6 +10,7 @@ import {
   fairwayChoiceOf,
   girPlainLabel,
   inferGir,
+  maxPuttsForScore,
   scoreTilesForPar,
   withDraftScore,
   type FairwayChoice,
@@ -23,6 +24,8 @@ type FastScorePanelProps = {
   draft: FastHoleDraft;
   onChange: (draft: FastHoleDraft) => void;
   compact: boolean;
+  /** Net double bogey (or par+5 with no index) shown on the Picked up button. */
+  pickedUpMaxScore: number;
 };
 
 function selectedTileClass(selected: boolean): string {
@@ -37,10 +40,19 @@ const FAIRWAY_OPTIONS: Array<{ id: FairwayChoice; label: string; control: string
   { id: "right", label: "Right", control: "fast-fir-right" },
 ];
 
-export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: FastScorePanelProps) {
+export function FastScorePanel({
+  holeNumber,
+  par,
+  draft,
+  onChange,
+  compact,
+  pickedUpMaxScore,
+}: FastScorePanelProps) {
   const tiles = scoreTilesForPar(par);
   const score = draft.score;
-  const inferred = score != null ? inferGir(score, draft.putts, par) : null;
+  const putts = clampPutts(draft.putts, score);
+  const maxPutts = maxPuttsForScore(score);
+  const inferred = score != null ? inferGir(score, putts, par) : null;
   const gir = draft.girOverride ?? inferred;
   const showFir = par >= 4;
   const fairway = fairwayChoiceOf(draft.fir, draft.teeMiss);
@@ -67,7 +79,7 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
   };
 
   const bumpPutts = (delta: number) => {
-    const next = clampPutts(draft.putts + delta, score);
+    const next = clampPutts(putts + delta, score);
     onChange({ ...draft, putts: next, puttsSource: "entered" });
   };
 
@@ -126,7 +138,7 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
           <button
             type="button"
             onClick={() => bumpPutts(-1)}
-            disabled={draft.putts <= 0}
+            disabled={putts <= 0}
             data-control="fast-putts-minus"
             aria-label="Fewer putts"
             className={`${compact ? "h-9 w-9 text-xl" : "h-12 w-12 text-2xl"} rounded-xl border-2 border-og-accent-line text-og-accent-text font-bold disabled:opacity-40`}
@@ -134,12 +146,12 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
             −
           </button>
           <span className="min-w-[2ch] text-center text-[clamp(22px,4.2dvh,34px)] font-extrabold tabular-nums" data-control="fast-putts-value">
-            {draft.putts}
+            {putts}
           </span>
           <button
             type="button"
             onClick={() => bumpPutts(1)}
-            disabled={score != null && draft.putts >= score}
+            disabled={putts >= maxPutts}
             data-control="fast-putts-plus"
             aria-label="More putts"
             className={`${compact ? "h-9 w-9 text-xl" : "h-12 w-12 text-2xl"} rounded-xl border-2 border-og-accent-line text-og-accent-text font-bold disabled:opacity-40`}
@@ -235,7 +247,7 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
                   : `border-og-border text-og-text ${OPTION_PRESSED_CLASS}`
               }`}
             >
-              Picked up (max score)
+              Picked up · {pickedUpMaxScore}
             </button>
           </div>
         </div>
@@ -267,7 +279,7 @@ export function FastScorePanel({ holeNumber, par, draft, onChange, compact }: Fa
                 : `border-og-border text-og-text ${OPTION_PRESSED_CLASS}`
             }`}
           >
-            Picked up (max score)
+            Picked up · {pickedUpMaxScore}
           </button>
         </div>
       )}

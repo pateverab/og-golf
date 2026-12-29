@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ActiveRound, Course, Round, ShotLog } from "./types";
 import {
   applyFairwayChoice,
+  clampPutts,
   commitFastDraft,
   defaultFastDraft,
   deriveDetailedHoleDetail,
@@ -10,6 +11,9 @@ import {
   fairwayChoiceOf,
   girPlainLabel,
   inferGir,
+  maxPuttsForScore,
+  pickedUpScore,
+  withDraftScore,
   manualBlurAction,
   parseManualScore,
   recapStats,
@@ -133,6 +137,31 @@ describe("Fast draft commit", () => {
   it("does not invent a score when the draft has none", () => {
     expect(commitFastDraft({ ...defaultFastDraft(4), score: null }, 1, 4)).toBeNull();
   });
+
+  it("caps putts at score − 1, including 0 putts on a hole-in-one", () => {
+    expect(maxPuttsForScore(4)).toBe(3);
+    expect(maxPuttsForScore(1)).toBe(0);
+    expect(clampPutts(4, 4)).toBe(3);
+    expect(clampPutts(2, 1)).toBe(0);
+    expect(clampPutts(2, 4)).toBe(2);
+    const lowered = withDraftScore({ ...defaultFastDraft(4), putts: 3, puttsSource: "entered" }, 2);
+    expect(lowered.putts).toBe(1);
+    const committed = commitFastDraft(
+      { ...defaultFastDraft(4), score: 4, putts: 4, puttsSource: "entered" },
+      1,
+      4
+    );
+    expect(committed?.detail.putts).toBe(3);
+    expect(committed?.detail.gir).toBe(true);
+    const ace = commitFastDraft({ ...defaultFastDraft(3), score: 1, putts: 2 }, 2, 3);
+    expect(ace?.detail.putts).toBe(0);
+    expect(ace?.detail.gir).toBe(true);
+  });
+
+  it("keeps picked-up scoring on the existing helper", () => {
+    expect(pickedUpScore(4, 2)).toBe(8);
+    expect(pickedUpScore(4, null)).toBe(9);
+  });
 });
 
 describe("Detailed derivations", () => {
@@ -153,6 +182,18 @@ describe("Detailed derivations", () => {
       girSource: "derived",
       penalties: 0,
     });
+  });
+
+  it("clamps Detailed putts so they cannot exceed score − 1", () => {
+    const allGreen: ShotLog[] = [
+      { holeNumber: 1, stroke: 1, lie: "green" },
+      { holeNumber: 1, stroke: 2, lie: "green" },
+      { holeNumber: 1, stroke: 3, lie: "green" },
+      { holeNumber: 1, stroke: 4, lie: "green" },
+    ];
+    expect(deriveDetailedHoleDetail({ holeNumber: 1, par: 4, score: 4, shots: allGreen }).putts).toBe(3);
+    const ace: ShotLog[] = [{ holeNumber: 2, stroke: 1, lie: "green" }];
+    expect(deriveDetailedHoleDetail({ holeNumber: 2, par: 3, score: 1, shots: ace }).putts).toBe(0);
   });
 
   it("marks FIR missed when the tee shot finds the green or rough", () => {

@@ -404,6 +404,57 @@ export function playedToToday(args: {
   };
 }
 
+export interface RecapNetFigures {
+  /** Gross minus course handicap. Null when tee or index-at-start is missing, or holes are incomplete. */
+  net: number | null;
+  /** Adjusted gross: NDB with an index, par + 5 without. Null when holes are incomplete. */
+  handicapScore: number | null;
+  courseHandicap: number | null;
+}
+
+/**
+ * Display figures for Round Complete. Net uses the OG Index snapshotted at
+ * round start. Handicap score uses the same adjusted-gross helper as WHS.
+ * Does not change WHS math.
+ */
+export function recapNetFigures(args: {
+  round: Round;
+  course: Course;
+  playerScore: PlayerRoundScore;
+}): RecapNetFigures {
+  const { round, course, playerScore } = args;
+  const inPlay = getHolesInPlay(course, round);
+  const holes: PlayedHole[] = [];
+  for (const n of inPlay) {
+    const s = playerScore.scores.find((x) => x.holeNumber === n);
+    const h = course.holes.find((x) => x.number === n);
+    if (!s || !h) return { net: null, handicapScore: null, courseHandicap: null };
+    holes.push({ par: h.par, score: s.score, strokeIndex: h.strokeIndex });
+  }
+  if (holes.length === 0) return { net: null, handicapScore: null, courseHandicap: null };
+
+  const tee = round.tee;
+  const index = tee?.indexAtStart;
+  const hasIndex = index != null && Number.isFinite(index);
+  const hasTee = Boolean(tee && Number.isFinite(tee.rating) && Number.isFinite(tee.slope) && tee.slope !== 0);
+  const nine = inPlay.length <= 9;
+  const par = holes.reduce((sum, h) => sum + h.par, 0);
+  const gross = holes.reduce((sum, h) => sum + h.score, 0);
+
+  let ch: number | null = null;
+  if (hasTee && hasIndex && tee) {
+    ch = nine
+      ? nineHoleCourseHandicap(index, tee.slope, tee.rating / 2, par)
+      : courseHandicap(index, tee.slope, tee.rating, tee.par);
+  }
+
+  return {
+    net: ch == null ? null : gross - ch,
+    handicapScore: adjustedGrossScore(holes, ch),
+    courseHandicap: ch,
+  };
+}
+
 export const OG_INDEX_LABEL = "OG Index (WHS-style, unofficial)";
 
 /** "WHS 12.5 · old 26.4" once WHS is active, else "old 26.4 · WHS after 3 tee'd rounds (1/3)". */

@@ -1,5 +1,5 @@
-import type { CSSProperties, ReactNode } from "react";
-import { formatExportSummaryLines, type RoundExportData } from "@/lib/roundExport";
+import type { ReactNode } from "react";
+import type { RoundExportData } from "@/lib/roundExport";
 import {
   SCORE_MARK_LEGEND,
   isCircleMark,
@@ -7,10 +7,6 @@ import {
   scoreMark,
   type ScoreMarkKind,
 } from "@/lib/scoreMarks";
-
-interface RoundScorecardProps {
-  data: RoundExportData;
-}
 
 function formatVsPar(vsPar: number): string {
   if (vsPar === 0) return "E";
@@ -27,43 +23,16 @@ function markStroke(kind: ScoreMarkKind): string {
   return STROKE_GOLD;
 }
 
-/** Nested concentric circle/square around the score digit. */
-function MarkedScore({
-  score,
-  vsPar,
-}: {
-  score: number | null;
-  vsPar: number | null;
-}) {
-  if (score === null || vsPar === null) {
-    return <span style={{ color: "#5a6b62" }}>—</span>;
-  }
-
+function MarkedScore({ score, vsPar }: { score: number | null; vsPar: number | null }) {
+  if (score === null || vsPar === null) return <span style={{ color: "#5a6b62" }}>—</span>;
   const kind = scoreMark(vsPar);
   const rings = markRingCount(kind);
-  if (rings === 0) {
-    return <span>{score}</span>;
-  }
-
+  if (rings === 0) return <span>{score}</span>;
   const circle = isCircleMark(kind);
   const stroke = markStroke(kind);
-  const radius = circle ? 999 : 2;
-
   let node: ReactNode = (
-    <span
-      style={{
-        fontWeight: 700,
-        fontSize: 11,
-        lineHeight: 1,
-        color: "#051b14",
-        padding: "0 1px",
-      }}
-    >
-      {score}
-    </span>
+    <span style={{ fontWeight: 700, fontSize: 11, lineHeight: 1, color: "#051b14" }}>{score}</span>
   );
-
-  // Innermost → outermost: each ring adds border + padding
   for (let i = 0; i < rings; i++) {
     node = (
       <span
@@ -71,295 +40,121 @@ function MarkedScore({
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
-          boxSizing: "border-box",
           border: `1.5px solid ${stroke}`,
-          borderRadius: radius,
+          borderRadius: circle ? 999 : 2,
           padding: i === 0 ? "2px 4px" : "1.5px",
-          minWidth: i === rings - 1 ? 22 : undefined,
-          minHeight: i === rings - 1 ? 22 : undefined,
         }}
       >
         {node}
       </span>
     );
   }
-
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        minHeight: 26,
-      }}
-    >
-      {node}
-    </span>
-  );
+  return <span style={{ display: "inline-flex", minHeight: 26, alignItems: "center" }}>{node}</span>;
 }
 
-function Legend({ style }: { style?: CSSProperties }) {
+function Tile({ label, value, sub }: { label: string; value: string; sub?: string | null }) {
   return (
-    <div
-      style={{
-        fontSize: 10,
-        color: "#5a6b62",
-        letterSpacing: "0.02em",
-        marginTop: 8,
-        ...style,
-      }}
-    >
-      {SCORE_MARK_LEGEND}
+    <div style={{ border: "1px solid #d5ddd6", borderRadius: 12, padding: "10px 8px", textAlign: "center", background: "#fff" }}>
+      <div style={{ fontSize: 20, fontWeight: 800, color: "#051b14" }}>{value}</div>
+      <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: "0.06em", color: "#5a6b62", marginTop: 2 }}>{label}</div>
+      {sub ? <div style={{ fontSize: 10, color: "#5a6b62", marginTop: 2 }}>{sub}</div> : null}
     </div>
   );
 }
 
-export function RoundScorecard({ data }: RoundScorecardProps) {
+export function RoundScorecard({ data }: { data: RoundExportData }) {
+  const player = data.players[0];
+  const front = player?.holes.filter((h) => h.number <= 9) ?? [];
+  const back = player?.holes.filter((h) => h.number > 9) ?? [];
+
   return (
     <div
       style={{
         width: 720,
-        backgroundColor: "#ffffff",
+        backgroundColor: "#faf7ee",
         color: "#051b14",
         fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
-        padding: 32,
+        padding: 28,
         boxSizing: "border-box",
       }}
     >
-      <div
-        style={{
-          backgroundColor: "#0f3d24",
-          color: "#c5a36f",
-          borderRadius: 16,
-          padding: "20px 24px",
-          marginBottom: 24,
-        }}
-      >
-        <div style={{ fontSize: 28, fontWeight: 700, letterSpacing: "-0.02em" }}>OG Golf</div>
-        <div style={{ fontSize: 12, opacity: 0.85, marginTop: 2 }}>Official Scorecard</div>
+      <div style={{ backgroundColor: "#051b14", color: "#c5a36f", borderRadius: 16, padding: "16px 20px", marginBottom: 18 }}>
+        <div style={{ fontSize: 26, fontWeight: 700 }}>OG Golf</div>
+        <div style={{ fontSize: 12, marginTop: 2 }}>{data.partial ? "Partial round" : "Round complete"}</div>
       </div>
 
-      <div style={{ marginBottom: 20 }}>
-        <div style={{ fontSize: 24, fontWeight: 700 }}>{data.courseName}</div>
-        <div style={{ fontSize: 13, color: "#5a6b62", marginTop: 4 }}>{data.courseLocation}</div>
-        <div style={{ fontSize: 13, color: "#5a6b62", marginTop: 2 }}>{data.dateLabel}</div>
-        <div style={{ fontSize: 12, color: "#c5a36f", marginTop: 6, fontWeight: 600 }}>
-          {data.formatLabel}
-        </div>
+      <div style={{ fontSize: 22, fontWeight: 700 }}>{data.courseName}</div>
+      <div style={{ fontSize: 13, color: "#5a6b62", marginTop: 4 }}>
+        {[data.formatLabel, data.dateLabel, data.modeLabel].filter(Boolean).join(" · ")}
       </div>
 
-      <table
-        style={{
-          width: "100%",
-          borderCollapse: "collapse",
-          marginBottom: 28,
-          fontSize: 13,
-        }}
-      >
-        <thead>
-          <tr style={{ backgroundColor: "#0f3d24", color: "#c5a36f" }}>
-            <th style={{ padding: "10px 12px", textAlign: "left" }}>Player</th>
-            <th style={{ padding: "10px 12px", textAlign: "center" }}>Total</th>
-            <th style={{ padding: "10px 12px", textAlign: "center" }}>vs Par</th>
-          </tr>
-        </thead>
-        <tbody>
-          {data.players.map((player, index) => (
-            <tr
-              key={player.name}
-              style={{ backgroundColor: index % 2 === 0 ? "#f0f7f0" : "#ffffff" }}
-            >
-              <td style={{ padding: "10px 12px", fontWeight: 600 }}>
-                {player.name}
-                {player.nickname ? ` (${player.nickname})` : ""}
-              </td>
-              <td style={{ padding: "10px 12px", textAlign: "center", fontWeight: 700 }}>
-                {player.total}
-              </td>
-              <td
-                style={{
-                  padding: "10px 12px",
-                  textAlign: "center",
-                  fontWeight: 600,
-                  color: player.vsPar < 0 ? "#059669" : player.vsPar > 0 ? "#dc2626" : "#5a6b62",
-                }}
-              >
-                {formatVsPar(player.vsPar)}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      {data.players.map((player) => {
-        const is18 = player.holes.length > 9;
-        const front = player.holes.filter((h) => h.number <= 9);
-        const back = player.holes.filter((h) => h.number > 9);
-
-        return (
-          <div key={player.name} style={{ marginBottom: 24 }}>
-            <div
-              style={{
-                fontSize: 15,
-                fontWeight: 700,
-                marginBottom: 8,
-                borderBottom: "2px solid #c5a36f",
-                paddingBottom: 6,
-              }}
-            >
-              {player.name} — {player.total} ({formatVsPar(player.vsPar)})
+      {player && (
+        <>
+          <div
+            style={{
+              marginTop: 16,
+              border: "2px solid #c5a36f",
+              borderRadius: 18,
+              padding: 16,
+              display: "flex",
+              justifyContent: "space-between",
+              background: "#f1ecdc",
+            }}
+          >
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#5a6b62" }}>GROSS SCORE</div>
+              <div style={{ fontSize: 52, fontWeight: 800, lineHeight: 1, color: "#051b14" }}>{player.total || "—"}</div>
             </div>
-
-            {is18 ? (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 11 }}>
-                <thead>
-                  <tr style={{ backgroundColor: "#d4e8d4" }}>
-                    {front.map((h) => (
-                      <th key={h.number} style={{ padding: 6, textAlign: "center" }}>
-                        {h.number}
-                      </th>
-                    ))}
-                    <th
-                      style={{
-                        padding: 6,
-                        textAlign: "center",
-                        backgroundColor: "#c5a36f",
-                        color: "#051b14",
-                      }}
-                    >
-                      OUT
-                    </th>
-                    {back.map((h) => (
-                      <th key={h.number} style={{ padding: 6, textAlign: "center" }}>
-                        {h.number}
-                      </th>
-                    ))}
-                    <th
-                      style={{
-                        padding: 6,
-                        textAlign: "center",
-                        backgroundColor: "#c5a36f",
-                        color: "#051b14",
-                      }}
-                    >
-                      IN
-                    </th>
-                    <th
-                      style={{
-                        padding: 6,
-                        textAlign: "center",
-                        backgroundColor: "#0f3d24",
-                        color: "#c5a36f",
-                      }}
-                    >
-                      TOT
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    {front.map((h) => (
-                      <td
-                        key={`par-${h.number}`}
-                        style={{ padding: 6, textAlign: "center", color: "#5a6b62" }}
-                      >
-                        {h.par}
-                      </td>
-                    ))}
-                    <td style={{ padding: 6, textAlign: "center", fontWeight: 600 }}>
-                      {front.reduce((s, h) => s + h.par, 0)}
-                    </td>
-                    {back.map((h) => (
-                      <td
-                        key={`par-${h.number}`}
-                        style={{ padding: 6, textAlign: "center", color: "#5a6b62" }}
-                      >
-                        {h.par}
-                      </td>
-                    ))}
-                    <td style={{ padding: 6, textAlign: "center", fontWeight: 600 }}>
-                      {back.reduce((s, h) => s + h.par, 0)}
-                    </td>
-                    <td style={{ padding: 6, textAlign: "center", fontWeight: 600 }}>
-                      {front.reduce((s, h) => s + h.par, 0) +
-                        back.reduce((s, h) => s + h.par, 0)}
-                    </td>
-                  </tr>
-                  <tr style={{ fontWeight: 700 }}>
-                    {front.map((h) => (
-                      <td key={`score-${h.number}`} style={{ padding: 4, textAlign: "center" }}>
-                        <MarkedScore score={h.score} vsPar={h.vsPar} />
-                      </td>
-                    ))}
-                    <td style={{ padding: 6, textAlign: "center" }}>
-                      {player.frontTotal || "—"}
-                    </td>
-                    {back.map((h) => (
-                      <td key={`score-${h.number}`} style={{ padding: 4, textAlign: "center" }}>
-                        <MarkedScore score={h.score} vsPar={h.vsPar} />
-                      </td>
-                    ))}
-                    <td style={{ padding: 6, textAlign: "center" }}>
-                      {player.backTotal || "—"}
-                    </td>
-                    <td style={{ padding: 6, textAlign: "center" }}>{player.total}</td>
-                  </tr>
-                </tbody>
-              </table>
-            ) : (
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
-                <thead>
-                  <tr style={{ backgroundColor: "#d4e8d4" }}>
-                    <th style={{ padding: 8, textAlign: "left" }}>Hole</th>
-                    <th style={{ padding: 8, textAlign: "center" }}>Par</th>
-                    <th style={{ padding: 8, textAlign: "center" }}>Score</th>
-                    <th style={{ padding: 8, textAlign: "center" }}>vs Par</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {player.holes.map((hole, index) => (
-                    <tr
-                      key={hole.number}
-                      style={{ backgroundColor: index % 2 === 0 ? "#f0f7f0" : "#ffffff" }}
-                    >
-                      <td style={{ padding: 8 }}>#{hole.number}</td>
-                      <td style={{ padding: 8, textAlign: "center" }}>{hole.par}</td>
-                      <td style={{ padding: 8, textAlign: "center", fontWeight: 600 }}>
-                        <MarkedScore score={hole.score} vsPar={hole.vsPar} />
-                      </td>
-                      <td style={{ padding: 8, textAlign: "center" }}>
-                        {hole.vsPar !== null ? formatVsPar(hole.vsPar) : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-
-            <Legend />
-            <div
-              data-export-stats={player.name}
-              style={{
-                marginTop: 12,
-                padding: "10px 12px",
-                backgroundColor: "#f0f7f0",
-                borderRadius: 8,
-                fontSize: 12,
-                lineHeight: 1.45,
-                color: "#051b14",
-              }}
-            >
-              <div style={{ fontWeight: 700, marginBottom: 4 }}>Round stats</div>
-              {formatExportSummaryLines(player.summary).map((line) => (
-                <div key={line}>{line}</div>
-              ))}
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: 22, fontWeight: 700 }}>{formatVsPar(player.vsPar)}</div>
+              {player.ogIndex != null && (
+                <div style={{ marginTop: 8, fontSize: 12, fontWeight: 700 }}>Your OG Index {player.ogIndex}</div>
+              )}
+              {player.playedTo && (
+                <div style={{ marginTop: 4, fontSize: 11, color: "#5a6b62" }}>
+                  Played to ~{player.playedTo} today
+                  {player.playedToCaption ? <div>{player.playedToCaption}</div> : null}
+                </div>
+              )}
             </div>
           </div>
-        );
-      })}
+
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, marginTop: 12 }}>
+            <Tile label="PUTTS" value={player.summary.putts} sub={player.summary.puttsPerHole ? `${player.summary.puttsPerHole} per hole` : null} />
+            <Tile label="GREENS" value={player.summary.greens.split(" ")[0]} sub={player.summary.greensPct} />
+            <Tile
+              label="FAIRWAYS"
+              value={player.summary.fairways.split(" ")[0]}
+              sub={[player.summary.fairwaysPct, player.summary.misses].filter(Boolean).join(" · ") || null}
+            />
+            <Tile label="SCRAMBLE" value={player.summary.scramble} sub={player.summary.scramble === "—" ? null : "par saved"} />
+            <Tile label="PENALTIES" value={player.summary.penalties} />
+            <Tile label="NET" value={player.summary.net} />
+            <Tile label="HANDICAP SCORE" value={player.summary.handicapScore} sub="adjusted" />
+          </div>
+
+          {[front, back].filter((g) => g.length > 0).map((group, gi) => (
+            <div key={gi} style={{ display: "grid", gridTemplateColumns: `repeat(${group.length}, 1fr)`, gap: 4, marginTop: 14 }}>
+              {group.map((h) => (
+                <div key={h.number} style={{ textAlign: "center" }}>
+                  <div style={{ fontSize: 10, color: "#5a6b62" }}>{h.number}</div>
+                  <MarkedScore score={h.score} vsPar={h.vsPar} />
+                </div>
+              ))}
+            </div>
+          ))}
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8, fontSize: 12, fontWeight: 700, color: "#5a6b62" }}>
+            {front.length > 0 && <span>Out {player.frontTotal}</span>}
+            {back.length > 0 && <span>In {player.backTotal}</span>}
+            <span>Total {player.total}</span>
+          </div>
+
+          <div style={{ marginTop: 12, background: "#f1ecdc", borderRadius: 12, padding: 12, fontSize: 13 }}>{player.where}</div>
+        </>
+      )}
 
       <div style={{ fontSize: 10, color: "#5a6b62", textAlign: "center", marginTop: 16 }}>
-        Generated by OG Golf · {SCORE_MARK_LEGEND}
+        OG Golf · {SCORE_MARK_LEGEND}
       </div>
     </div>
   );
