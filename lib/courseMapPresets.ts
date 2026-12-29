@@ -3,7 +3,7 @@ import { normalizeName } from "./tees";
 
 /**
  * Built-in hole maps. Add a new course by appending to COURSE_MAP_PRESETS.
- * Arrayanes is listed with no holes yet so the same matcher can fill it later.
+ * Arrayanes uses the same matcher and the same user-set-hole rule.
  *
  * Quito Tenis sources: GolfTraxx per-hole GPS, checked against Esri World
  * Imagery and GolfCore traced greens. Holes 3, 4, 8, 11, 12 and 17 are
@@ -46,13 +46,38 @@ export const QUITO_TENIS_MAP_PRESET: CourseMapPreset = {
   source: "GolfTraxx + GolfCore + Esri check; holes 3, 4, 8, 11, 12, 17 medium confidence",
 };
 
-/** Empty until Arrayanes hole coordinates are added. */
+/**
+ * Arrayanes sources: GolfTraxx per-hole GPS + GolfCore traced greens + Esri check.
+ * Medium-confidence holes 1, 3, 6, 9, 12, 15, 17. Hole 17 tee length is
+ * unconfirmed (194 vs 154 yd on cards).
+ */
+const ARRAYANES_HOLES: HoleMap[] = [
+  { holeNumber: 1, tee: { lat: -0.156909, lng: -78.385318 }, green: { lat: -0.159897, lng: -78.384321 }, greenFront: { lat: -0.159806, lng: -78.384389 }, greenBack: { lat: -0.16, lng: -78.384243 } },
+  { holeNumber: 2, tee: { lat: -0.160341, lng: -78.383495 }, green: { lat: -0.16286, lng: -78.38286 }, greenFront: { lat: -0.162763, lng: -78.382847 }, greenBack: { lat: -0.162943, lng: -78.382871 } },
+  { holeNumber: 3, tee: { lat: -0.162845, lng: -78.383104 }, green: { lat: -0.160865, lng: -78.387372 }, greenFront: { lat: -0.160915, lng: -78.387225 }, greenBack: { lat: -0.160829, lng: -78.387476 } },
+  { holeNumber: 4, tee: { lat: -0.160837, lng: -78.387783 }, green: { lat: -0.159324, lng: -78.388292 }, greenFront: { lat: -0.159491, lng: -78.388236 }, greenBack: { lat: -0.159238, lng: -78.388321 } },
+  { holeNumber: 5, tee: { lat: -0.159133, lng: -78.388464 }, green: { lat: -0.15616, lng: -78.390106 }, greenFront: { lat: -0.156267, lng: -78.390052 }, greenBack: { lat: -0.15606, lng: -78.390156 } },
+  { holeNumber: 6, tee: { lat: -0.155747, lng: -78.389925 }, green: { lat: -0.159787, lng: -78.387538 }, greenFront: { lat: -0.15971, lng: -78.38758 }, greenBack: { lat: -0.15993, lng: -78.387459 } },
+  { holeNumber: 7, tee: { lat: -0.159834, lng: -78.387122 }, green: { lat: -0.158399, lng: -78.386757 }, greenFront: { lat: -0.158539, lng: -78.386792 }, greenBack: { lat: -0.158273, lng: -78.386724 } },
+  { holeNumber: 8, tee: { lat: -0.157883, lng: -78.386602 }, green: { lat: -0.160313, lng: -78.384517 }, greenFront: { lat: -0.160262, lng: -78.384604 }, greenBack: { lat: -0.160378, lng: -78.384408 } },
+  { holeNumber: 9, tee: { lat: -0.16022, lng: -78.383611 }, green: { lat: -0.15706, lng: -78.384714 }, greenFront: { lat: -0.157193, lng: -78.384702 }, greenBack: { lat: -0.156976, lng: -78.384721 } },
+  { holeNumber: 10, tee: { lat: -0.155333, lng: -78.384852 }, green: { lat: -0.152439, lng: -78.385365 }, greenFront: { lat: -0.152555, lng: -78.385327 }, greenBack: { lat: -0.152263, lng: -78.385423 } },
+  { holeNumber: 11, tee: { lat: -0.152714, lng: -78.385531 }, green: { lat: -0.15135, lng: -78.386299 }, greenFront: { lat: -0.151429, lng: -78.386254 }, greenBack: { lat: -0.151295, lng: -78.386329 } },
+  { holeNumber: 12, tee: { lat: -0.151305, lng: -78.386761 }, green: { lat: -0.155215, lng: -78.385248 }, greenFront: { lat: -0.155109, lng: -78.385271 }, greenBack: { lat: -0.155342, lng: -78.385219 } },
+  { holeNumber: 13, tee: { lat: -0.155465, lng: -78.386232 }, green: { lat: -0.152651, lng: -78.38857 }, greenFront: { lat: -0.152763, lng: -78.388501 }, greenBack: { lat: -0.152557, lng: -78.388628 } },
+  { holeNumber: 14, tee: { lat: -0.152853, lng: -78.388882 }, green: { lat: -0.154595, lng: -78.388124 }, greenFront: { lat: -0.154503, lng: -78.388164 }, greenBack: { lat: -0.15472, lng: -78.38807 } },
+  { holeNumber: 15, tee: { lat: -0.154981, lng: -78.387426 }, green: { lat: -0.152906, lng: -78.391185 }, greenFront: { lat: -0.152945, lng: -78.391154 }, greenBack: { lat: -0.152816, lng: -78.391255 } },
+  { holeNumber: 16, tee: { lat: -0.153254, lng: -78.391106 }, green: { lat: -0.155621, lng: -78.389482 }, greenFront: { lat: -0.155579, lng: -78.389569 }, greenBack: { lat: -0.155698, lng: -78.38932 } },
+  { holeNumber: 17, tee: { lat: -0.155834, lng: -78.389731 }, green: { lat: -0.156838, lng: -78.388491 }, greenFront: { lat: -0.156787, lng: -78.388554 }, greenBack: { lat: -0.156902, lng: -78.388412 } },
+  { holeNumber: 18, tee: { lat: -0.157635, lng: -78.388357 }, green: { lat: -0.15608, lng: -78.386287 }, greenFront: { lat: -0.156046, lng: -78.386414 }, greenBack: { lat: -0.156111, lng: -78.386172 } },
+];
+
 export const ARRAYANES_MAP_PRESET: CourseMapPreset = {
   id: "arrayanes",
   matchKeys: ["arrayanes"],
   center: { lat: -0.15604, lng: -78.38549 },
-  holeMaps: [],
-  source: "pending",
+  holeMaps: ARRAYANES_HOLES,
+  source: "GolfTraxx per-hole GPS + GolfCore traced greens + Esri check; medium-confidence holes 1, 3, 6, 9, 12, 15, 17 (17 tee length unconfirmed, 194 vs 154 yd on cards)",
 };
 
 export const COURSE_MAP_PRESETS: CourseMapPreset[] = [QUITO_TENIS_MAP_PRESET, ARRAYANES_MAP_PRESET];

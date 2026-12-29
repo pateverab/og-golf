@@ -30,7 +30,7 @@ describe("course map back-compat", () => {
     expect(holeHasGreen(c, 1)).toBe(false);
   });
 
-  it("seeds verified Quito and Arrayanes centers, and Quito hole maps from the preset", () => {
+  it("seeds verified Quito and Arrayanes centers and hole maps from the presets", () => {
     const q = seedCourseMapIfNeeded(legacy("Quito Tenis y Golf Club"));
     const a = seedCourseMapIfNeeded(legacy("Arrayanes Country Club"));
     expect(q.center).toEqual(QUITO_MAP_SEED.center);
@@ -39,7 +39,8 @@ describe("course map back-compat", () => {
     expect(q.holeMaps![0].green).toEqual({ lat: -0.094665, lng: -78.497012 });
     expect(a.center).toEqual(ARRAYANES_MAP_SEED.center);
     expect(a.elevationM).toBe(2340);
-    expect(a.holeMaps).toBeUndefined();
+    expect(a.holeMaps).toHaveLength(18);
+    expect(a.holeMaps![0].tee).toEqual({ lat: -0.156909, lng: -78.385318 });
   });
 
   it("does not overwrite a user-edited center, elevation, or hole", () => {

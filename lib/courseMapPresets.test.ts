@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseMapPresetForName, presetHoleMap, QUITO_TENIS_MAP_PRESET } from "./courseMapPresets";
+import { ARRAYANES_MAP_PRESET, courseMapPresetForName, presetHoleMap, QUITO_TENIS_MAP_PRESET } from "./courseMapPresets";
 import { applyCourseMapPreset, holeMapFor } from "./courseMap";
 import type { Course } from "./types";
 
@@ -17,8 +17,22 @@ describe("course map preset matching", () => {
     expect(courseMapPresetForName("Quito Tenis y Golf Club")?.id).toBe("quito-tenis");
     expect(courseMapPresetForName("QUITO TENNIS")?.id).toBe("quito-tenis");
     expect(courseMapPresetForName("Quito Golf")?.id).toBe("quito-tenis");
-    expect(courseMapPresetForName("Arrayanes Country Club")?.holeMaps).toEqual([]);
     expect(courseMapPresetForName("Los Cerros")).toBeNull();
+  });
+
+  it("matches Arrayanes by normalized name", () => {
+    expect(courseMapPresetForName("Arrayanes Country Club")?.id).toBe("arrayanes");
+    expect(courseMapPresetForName("ARRAYANES")?.id).toBe("arrayanes");
+    expect(courseMapPresetForName("Club Arrayanes Puembo")?.id).toBe("arrayanes");
+    expect(ARRAYANES_MAP_PRESET.holeMaps).toHaveLength(18);
+    expect(ARRAYANES_MAP_PRESET.center).toEqual({ lat: -0.15604, lng: -78.38549 });
+    expect(presetHoleMap("Arrayanes Country Club", 1)?.tee).toEqual({ lat: -0.156909, lng: -78.385318 });
+    const userGreen = { lat: -0.15, lng: -78.38 };
+    const withUser = course("Arrayanes Country Club", [
+      { holeNumber: 1, tee: { lat: -0.151, lng: -78.381 }, green: userGreen },
+    ]);
+    expect(holeMapFor(withUser, 1)?.green).toEqual(userGreen);
+    expect(holeMapFor(withUser, 2)?.green).toEqual(presetHoleMap("Arrayanes Country Club", 2)?.green);
   });
 
   it("loads 18 Quito holes", () => {
