@@ -226,8 +226,9 @@ export function RecapScreen({
               {formatVsPar(vsPar)}
             </div>
             {(round.tee?.indexAtStart ?? player?.handicap) != null && (
-              <div className="mt-2 text-xs font-semibold px-2 py-1 rounded-full border border-og-accent-line text-og-accent-text" data-control="recap-index">
+              <div className="mt-2 inline-flex items-center text-xs font-semibold px-2 py-1 rounded-full border border-og-accent-line text-og-accent-text" data-control="recap-index">
                 Your OG Index {round.tee?.indexAtStart ?? player?.handicap}
+                <StatHelp stat="ogIndex" label="Your OG Index" />
               </div>
             )}
             {playedTo && (
