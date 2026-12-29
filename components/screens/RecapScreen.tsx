@@ -13,6 +13,7 @@ import { recapStats } from "@/lib/scoring";
 import { MarkedScore } from "@/components/MarkedScore";
 import { RoundScorecard } from "@/components/RoundScorecard";
 import { RoundHoleDetail } from "@/components/RoundHoleDetail";
+import { FinishedRoundEditor, type FinishedHoleEdit } from "@/components/FinishedRoundEditor";
 import { StatHelp } from "@/components/StatHelp";
 import { formatTeeLabel } from "@/lib/tees";
 import { partialTagLabel } from "@/lib/stats";
@@ -65,6 +66,7 @@ export function RecapScreen({
   meId,
   onDone,
   showDetails = false,
+  onSaveEdits,
 }: {
   round: Round;
   course: Course;
@@ -75,7 +77,10 @@ export function RecapScreen({
   onDone: () => void;
   /** Past-round view: keep differentials and per-hole detail reachable. */
   showDetails?: boolean;
+  onSaveEdits?: (edits: FinishedHoleEdit[]) => void;
 }) {
+  const [confirmEdit, setConfirmEdit] = useState(false);
+  const [editing, setEditing] = useState(false);
   const playerScore = mePlayerScoreInRound(round, meId) ?? round.playerScores[0];
   const player = players.find((p) => p.id === playerScore?.playerId);
   const scorecardRef = useRef<HTMLDivElement>(null);
@@ -163,7 +168,11 @@ export function RecapScreen({
   });
 
   return (
-    <div className="min-h-screen bg-og-bg text-og-text pb-10" data-control="recap">
+    <div
+      className="min-h-screen bg-og-bg text-og-text pb-10"
+      data-control="recap"
+      data-view-only={showDetails ? "1" : undefined}
+    >
       <div className="max-w-xl mx-auto px-4 pt-[max(16px,env(safe-area-inset-top))]">
         <div className="flex items-start justify-between gap-3">
           <div>
@@ -180,14 +189,26 @@ export function RecapScreen({
               </div>
             )}
           </div>
-          <button
-            type="button"
-            onClick={onDone}
-            data-control="recap-done"
-            className="h-11 px-4 rounded-xl border-2 border-og-border text-sm font-bold"
-          >
-            Done
-          </button>
+          <div className="flex items-center gap-2">
+            {showDetails && onSaveEdits && !editing && (
+              <button
+                type="button"
+                onClick={() => setConfirmEdit(true)}
+                data-control="recap-edit-scores"
+                className="h-11 px-3 rounded-xl text-sm font-semibold text-og-accent-text underline underline-offset-2"
+              >
+                Edit scores
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDone}
+              data-control="recap-done"
+              className="h-11 px-4 rounded-xl border-2 border-og-border text-sm font-bold"
+            >
+              Done
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 rounded-3xl border-2 border-og-accent-line bg-og-raised px-4 py-4 flex items-end justify-between">
@@ -290,7 +311,20 @@ export function RecapScreen({
 
         <div className="mt-3 rounded-2xl border border-og-border bg-og-raised px-3 py-3 text-sm">{where}</div>
 
-        {showDetails && playerScore && (
+        {editing && playerScore && onSaveEdits && (
+          <FinishedRoundEditor
+            round={round}
+            course={course}
+            playerScore={playerScore}
+            onCancel={() => setEditing(false)}
+            onSave={(edits) => {
+              onSaveEdits(edits);
+              setEditing(false);
+            }}
+          />
+        )}
+
+        {showDetails && playerScore && !editing && (
           <div className="mt-3 rounded-2xl border border-og-border bg-og-surface p-3" data-control="recap-details">
             <div className="text-[11px] font-semibold tracking-wider text-og-muted mb-2">DETAILS</div>
             {detailsNote && (
@@ -334,6 +368,34 @@ export function RecapScreen({
       <div ref={scorecardRef} aria-hidden="true" className="fixed left-[-10000px] top-0 pointer-events-none">
         <RoundScorecard data={exportData} />
       </div>
+      {confirmEdit && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 sm:items-center" data-control="recap-edit-confirm">
+          <div className="w-full max-w-md rounded-3xl border border-og-border bg-og-raised p-5">
+            <p className="text-base font-semibold">Edit this finished round? Your stats and OG Index will update.</p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmEdit(false)}
+                data-control="recap-edit-confirm-cancel"
+                className="h-12 rounded-2xl border-2 border-og-border font-bold"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmEdit(false);
+                  setEditing(true);
+                }}
+                data-control="recap-edit-confirm-edit"
+                className="h-12 rounded-2xl bg-og-accent text-og-on-accent font-bold"
+              >
+                Edit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

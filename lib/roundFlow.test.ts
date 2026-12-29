@@ -8,6 +8,7 @@ import {
   missingFinishScoreLines,
   resumedActiveRoundFromHistory,
   savedRoundFromActive,
+  applyFinishedRoundEdits,
 } from "./roundFlow";
 
 const course: Course = {
@@ -108,5 +109,31 @@ describe("roundFlow helpers", () => {
         meId: "p1",
       })
     ).toBe(false);
+  });
+});
+
+describe("finished round edits", () => {
+  it("updates one hole score and detail without changing other players", () => {
+    const round: Round = {
+      id: "r1",
+      courseId: "c1",
+      date: "2026-06-01T12:00:00.000Z",
+      createdAt: "2026-06-01T12:00:00.000Z",
+      completed: true,
+      playerScores: [
+        {
+          playerId: "p1",
+          scores: [{ holeNumber: 1, score: 5 }],
+          details: [{ holeNumber: 1, entry: "fast", putts: 2, gir: false, penalties: 0 }],
+        },
+        { playerId: "p2", scores: [{ holeNumber: 1, score: 4 }] },
+      ],
+    };
+    const next = applyFinishedRoundEdits(round, "p1", [
+      { holeNumber: 1, score: 4, detail: { holeNumber: 1, entry: "fast", putts: 2, gir: true, penalties: 0 } },
+    ]);
+    expect(next.playerScores[0].scores[0].score).toBe(4);
+    expect(next.playerScores[0].details?.[0].gir).toBe(true);
+    expect(next.playerScores[1].scores[0].score).toBe(4);
   });
 });
