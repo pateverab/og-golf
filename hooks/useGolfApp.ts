@@ -62,6 +62,7 @@ import {
   isActiveRoundFullyScored as readFullyScored,
   missingFinishScoreLines,
   resumedActiveRoundFromHistory,
+  applyFinishedRoundEdits,
   savedRoundFromActive,
   startCourseNeedsTee as courseNeedsTee,
   strokesThisHoleForRound,
@@ -763,6 +764,19 @@ export function useGolfApp() {
   };
 
   // Resume an incomplete history round into the live scorer (same Round id)
+  const saveFinishedRoundEdits = (
+    roundId: string,
+    playerId: string,
+    edits: Array<{ holeNumber: number; score: number; detail: import("@/lib/types").HoleDetail }>
+  ) => {
+    const round = rounds.find((r) => r.id === roundId);
+    if (!round || (!round.completed && !round.partial)) return;
+    const updated = applyFinishedRoundEdits(round, playerId, edits);
+    const updatedRounds = rounds.map((r) => (r.id === roundId ? updated : r));
+    setRounds(updatedRounds);
+    setPlayers(recalculateAllHandicaps(players, updatedRounds, courses));
+  };
+
   const resumeIncompleteRound = (roundId: string) => {
     if (activeRound) {
       if (activeRound.id === roundId) {
@@ -775,24 +789,13 @@ export function useGolfApp() {
     }
 
     const round = rounds.find((r) => r.id === roundId);
-    if (!round || round.completed) return;
+    // Completed and partial rounds are view-only. Resume is only for a paused / unfinished round.
+    if (!round || round.completed || round.partial) return;
 
     const course = courses.find((c) => c.id === round.courseId);
     if (!course) {
       alert("Course for this round is missing.");
       return;
-    }
-
-    if (round.partial) {
-      setRounds((prev) =>
-        prev.map((r) => {
-          if (r.id !== roundId) return r;
-          const next = { ...r };
-          delete next.partial;
-          delete next.endedAtHole;
-          return next;
-        })
-      );
     }
 
     const resumed = resumedActiveRoundFromHistory(round, course);
@@ -1053,6 +1056,7 @@ export function useGolfApp() {
     restartActiveRound,
     deleteActiveRound,
     resumeIncompleteRound,
+    saveFinishedRoundEdits,
     viewingRound,
     viewingCourse,
     exportBackup,

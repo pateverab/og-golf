@@ -33,6 +33,16 @@ export default function GolfScoreTracker() {
         courses={app.courses}
         meId={app.meId}
         showDetails={fromHistory}
+        onSaveEdits={
+          fromHistory && recapRound.playerScores[0]
+            ? (edits) => {
+                const playerId =
+                  recapRound.playerScores.find((ps) => ps.playerId === app.meId)?.playerId ??
+                  recapRound.playerScores[0].playerId;
+                app.saveFinishedRoundEdits(recapRound.id, playerId, edits);
+              }
+            : undefined
+        }
         onDone={() => {
           if (fromHistory) {
             app.setViewingRoundId(null);

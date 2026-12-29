@@ -16,6 +16,33 @@ import { teeRatingFor } from "@/lib/tees";
 import { strokesOnHole, whsIndexBefore } from "@/lib/whs";
 import { detailsForSavedPlayer, scoringModeOf } from "@/lib/scoring";
 
+/** Apply confirmed edits to a finished or partial round. Other players stay unchanged. */
+export function applyFinishedRoundEdits(
+  round: Round,
+  playerId: string,
+  edits: Array<{ holeNumber: number; score: number; detail: HoleDetail }>
+): Round {
+  return {
+    ...round,
+    playerScores: round.playerScores.map((ps) => {
+      if (ps.playerId !== playerId) return ps;
+      const scores = [...ps.scores];
+      const details = [...(ps.details ?? [])];
+      for (const edit of edits) {
+        const scoreIdx = scores.findIndex((s) => s.holeNumber === edit.holeNumber);
+        if (scoreIdx >= 0) scores[scoreIdx] = { holeNumber: edit.holeNumber, score: edit.score };
+        else scores.push({ holeNumber: edit.holeNumber, score: edit.score });
+        const detailIdx = details.findIndex((d) => d.holeNumber === edit.holeNumber);
+        if (detailIdx >= 0) details[detailIdx] = edit.detail;
+        else details.push(edit.detail);
+      }
+      scores.sort((a, b) => a.holeNumber - b.holeNumber);
+      details.sort((a, b) => a.holeNumber - b.holeNumber);
+      return { ...ps, scores, details };
+    }),
+  };
+}
+
 export function courseForActiveRound(
   courses: Course[],
   activeRound: ActiveRound | null

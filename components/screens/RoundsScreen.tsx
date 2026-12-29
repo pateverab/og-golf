@@ -116,7 +116,7 @@ export function RoundsScreen({ app }: { app: GolfApp }) {
                         </div>
                       )}
                     </div>
-                    {!viewingRound.completed && (
+                    {!viewingRound.completed && !isPartialRound(viewingRound) && (
                       <button
                         type="button"
                         onClick={() => resumeIncompleteRound(viewingRound.id)}
@@ -216,11 +216,12 @@ export function RoundsScreen({ app }: { app: GolfApp }) {
                           </div>
                         </div>
                       </button>
-                      {!round.completed && (
+                      {!round.completed && !isPartialRound(round) && (
                         <div className="mt-3 flex gap-2">
                           <button
                             type="button"
                             onClick={() => resumeIncompleteRound(round.id)}
+                            data-control="round-resume"
                             className="golf-btn px-4 py-2 rounded-xl text-sm font-semibold"
                           >
                             Resume
