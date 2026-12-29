@@ -8,7 +8,6 @@ import { recapStats } from "./scoring";
 import { computeWhsForPlayer, playedToToday, recapNetFigures } from "./whs";
 import type { Course, Player, Round } from "./types";
 import {
-  SCORE_MARK_LEGEND,
   isCircleMark,
   markRingCount,
   scoreMark,
@@ -319,6 +318,17 @@ function pdfBlobFromDoc(doc: import("jspdf").jsPDF): Blob {
   return new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
 }
 
+/** Helvetica / WinAnsi cannot draw these glyphs; keep PDF strings printable. */
+export function pdfSafe(text: string): string {
+  return text
+    .replace(/[—–]/g, "-")
+    .replace(/·/g, "|")
+    .replace(/[✓✔]/g, "")
+    .replace(/ⓘ/g, "")
+    .replace(/[○●]/g, "")
+    .replace(/[□■]/g, "");
+}
+
 function drawScoreMarkAt(
   doc: import("jspdf").jsPDF,
   cx: number,
@@ -353,8 +363,26 @@ function drawMarkedScore(
   doc.setTextColor(5, 27, 20);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(9);
-  doc.text(score == null ? "—" : String(score), cx, cy + 3, { align: "center" });
-  if (score != null) drawScoreMarkAt(doc, cx, cy, vsPar, 9);
+  doc.text(score == null ? "-" : String(score), cx, cy + 3, { align: "center" });
+  if (score != null) drawScoreMarkAt(doc, cx, cy, vsPar, 10);
+}
+
+function drawPdfLegend(doc: import("jspdf").jsPDF, x: number, y: number): void {
+  const items: Array<{ vsPar: number; label: string }> = [
+    { vsPar: -1, label: "birdie" },
+    { vsPar: -2, label: "eagle" },
+    { vsPar: 1, label: "bogey" },
+    { vsPar: 2, label: "double+" },
+  ];
+  let cursor = x;
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(90, 107, 98);
+  for (const item of items) {
+    drawScoreMarkAt(doc, cursor + 7, y - 2, item.vsPar, 6);
+    doc.text(item.label, cursor + 16, y);
+    cursor += 16 + doc.getTextWidth(item.label) + 14;
+  }
 }
 
 export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
@@ -385,12 +413,12 @@ export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
   doc.setTextColor(...green);
   doc.setFont("helvetica", "bold");
   doc.setFontSize(16);
-  doc.text(data.courseName, margin, y);
+  doc.text(pdfSafe(data.courseName), margin, y);
   y += 16;
   doc.setFont("helvetica", "normal");
   doc.setFontSize(10);
   doc.setTextColor(...muted);
-  const meta = [data.formatLabel, data.dateLabel, data.modeLabel].filter(Boolean).join("  ·  ");
+  const meta = pdfSafe([data.formatLabel, data.dateLabel, data.modeLabel].filter(Boolean).join("  |  "));
   doc.text(meta, margin, y);
   y += 22;
 
@@ -405,7 +433,7 @@ export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
     doc.setTextColor(...green);
     doc.setFont("helvetica", "bold");
     doc.setFontSize(32);
-    doc.text(String(player.total || "—"), margin + 14, y + 54);
+    doc.text(String(player.total || "-"), margin + 14, y + 54);
     doc.setFontSize(16);
     doc.text(formatVsPar(player.vsPar), pageWidth - margin - 14, y + 28, { align: "right" });
     doc.setFontSize(10);
@@ -418,19 +446,19 @@ export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
       doc.text(`Played to ~${player.playedTo} today`, pageWidth - margin - 14, y + 60, { align: "right" });
       if (player.playedToCaption) {
         doc.setFontSize(8);
-        doc.text(player.playedToCaption, pageWidth - margin - 14, y + 72, { align: "right" });
+        doc.text(pdfSafe(player.playedToCaption), pageWidth - margin - 14, y + 72, { align: "right" });
       }
     }
     y += 94;
 
     const tiles: Array<[string, string, string | null]> = [
-      ["PUTTS", player.summary.putts, player.summary.puttsPerHole ? `${player.summary.puttsPerHole} per hole` : null],
-      ["GREENS", player.summary.greens.split(" ")[0], player.summary.greensPct],
-      ["FAIRWAYS", player.summary.fairways.split(" ")[0], [player.summary.fairwaysPct, player.summary.misses].filter(Boolean).join(" · ") || null],
-      ["SCRAMBLE", player.summary.scramble, player.summary.scramble === "—" ? null : "par saved"],
-      ["PENALTIES", player.summary.penalties, null],
-      ["NET", player.summary.net, null],
-      ["HANDICAP SCORE", player.summary.handicapScore, "adjusted"],
+      ["PUTTS", pdfSafe(player.summary.putts), player.summary.puttsPerHole ? `${player.summary.puttsPerHole} per hole` : null],
+      ["GREENS", pdfSafe(player.summary.greens.split(" ")[0]), player.summary.greensPct],
+      ["FAIRWAYS", pdfSafe(player.summary.fairways.split(" ")[0]), pdfSafe([player.summary.fairwaysPct, player.summary.misses].filter(Boolean).join(" | ")) || null],
+      ["SCRAMBLE", pdfSafe(player.summary.scramble), player.summary.scramble === "—" || player.summary.scramble === "-" ? null : "par saved"],
+      ["PENALTIES", pdfSafe(player.summary.penalties), null],
+      ["NET", pdfSafe(player.summary.net), null],
+      ["HANDICAP SCORE", pdfSafe(player.summary.handicapScore), "adjusted"],
     ];
     const cols = 4;
     const gap = 8;
@@ -458,12 +486,13 @@ export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
 
     const front = player.holes.filter((h) => h.number <= 9);
     const back = player.holes.filter((h) => h.number > 9);
+    doc.setTextColor(...muted);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(8);
+    doc.text("SCORECARD", margin, y);
+    y += 12;
     const drawNine = (holes: typeof player.holes, label: string, total: number) => {
       if (holes.length === 0) return;
-      doc.setTextColor(...muted);
-      doc.setFontSize(8);
-      doc.text("SCORECARD", margin, y);
-      y += 12;
       const cellW = (pageWidth - margin * 2) / (holes.length + 1);
       holes.forEach((h, i) => {
         doc.setTextColor(...muted);
@@ -475,7 +504,7 @@ export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
       doc.setFont("helvetica", "bold");
       doc.setFontSize(9);
       doc.text(label, margin + holes.length * cellW + cellW / 2, y, { align: "center" });
-      doc.text(String(total || "—"), margin + holes.length * cellW + cellW / 2, y + 16, { align: "center" });
+      doc.text(String(total || "-"), margin + holes.length * cellW + cellW / 2, y + 16, { align: "center" });
       y += 32;
     };
     drawNine(front, "OUT", player.frontTotal);
@@ -484,6 +513,8 @@ export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
     doc.setFont("helvetica", "bold");
     doc.setFontSize(11);
     doc.text(`Total ${player.total}`, pageWidth - margin, y, { align: "right" });
+    y += 16;
+    drawPdfLegend(doc, margin, y);
     y += 18;
 
     doc.setFillColor(241, 236, 220);
@@ -491,12 +522,11 @@ export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
     doc.setTextColor(...green);
     doc.setFont("helvetica", "normal");
     doc.setFontSize(9);
-    doc.text(player.where, margin + 10, y + 22, { maxWidth: pageWidth - margin * 2 - 20 });
+    doc.text(pdfSafe(player.where), margin + 10, y + 22, { maxWidth: pageWidth - margin * 2 - 20 });
   }
 
   doc.setFontSize(8);
   doc.setTextColor(...muted);
-  doc.text(SCORE_MARK_LEGEND, pageWidth / 2, pageHeight - 32, { align: "center" });
   doc.text("OG Golf", pageWidth / 2, pageHeight - 20, { align: "center" });
 
   return pdfBlobFromDoc(doc);
