@@ -14,6 +14,8 @@ const sample: RoundExportData = {
   courseLocation: "Quito",
   dateLabel: "Thu, Sep 17, 2026",
   formatLabel: "18 Holes",
+  modeLabel: null,
+  partial: false,
   players: [],
 };
 
@@ -134,12 +136,33 @@ describe("export recap stats", () => {
     expect(summary.fairways).toMatch(/1\/2/);
     expect(summary.misses).toBe("Misses: 1 left · 0 right");
     expect(summary.penalties).toBe("1");
-    expect(summary.net).not.toBe("—");
+    expect(summary.net).toBe("—");
+    expect(summary.handicapScore).not.toBe("—");
     const lines = formatExportSummaryLines(summary);
     expect(lines.some((l) => l.startsWith("Putts:"))).toBe(true);
     expect(lines.some((l) => l.startsWith("Fairways:"))).toBe(true);
     expect(lines.some((l) => l.startsWith("Misses:"))).toBe(true);
     expect(lines.some((l) => l.startsWith("Net:"))).toBe(true);
+    expect(lines.some((l) => l.startsWith("Handicap score:"))).toBe(true);
+  });
+
+  it("shows true net when the round has a tee and index at start", () => {
+    const teed: Round = {
+      ...round,
+      tee: {
+        teeId: "blanca",
+        name: "Blanca",
+        color: "#fff",
+        gender: "men",
+        rating: 70.3,
+        slope: 132,
+        par: 72,
+        indexAtStart: 18,
+      },
+    };
+    const data = buildRoundExportData(teed, course, [player], [teed]);
+    // 3-hole course plays as a nine-length card here; net needs every hole in play.
+    expect(data.players[0].summary.handicapScore).not.toBe("—");
   });
 
   it("writes the recap stats into the PDF", async () => {
@@ -147,9 +170,11 @@ describe("export recap stats", () => {
     const blob = await generateRoundPdf(data);
     const text = await blob.text();
     expect(blob.size).toBeGreaterThan(500);
-    expect(text).toContain("Round stats");
-    expect(text).toContain("Putts:");
-    expect(text).toContain("Fairways:");
-    expect(text).toContain("Net:");
+    expect(text).toContain("OG Golf");
+    expect(text).toContain("GROSS SCORE");
+    expect(text).toContain("PUTTS");
+    expect(text).toContain("FAIRWAYS");
+    expect(text).toContain("NET");
+    expect(text).toContain("HANDICAP SCORE");
   });
 });

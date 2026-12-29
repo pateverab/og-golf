@@ -1,12 +1,11 @@
 import {
-  getHolesInPlay,
   getPlayerHoleBreakdown,
   getRoundFormatLabel,
   getScoreVsParForPlayerInRound,
   getTotalScoreForPlayerInRound,
 } from "./calculations";
 import { recapStats } from "./scoring";
-import { adjustedGrossScore } from "./whs";
+import { computeWhsForPlayer, playedToToday, recapNetFigures } from "./whs";
 import type { Course, Player, Round } from "./types";
 import {
   SCORE_MARK_LEGEND,
@@ -25,6 +24,9 @@ export interface RoundExportSummary {
   scramble: string;
   penalties: string;
   net: string;
+  handicapScore: string;
+  greensPct: string | null;
+  fairwaysPct: string | null;
 }
 
 export interface RoundExportPlayer {
@@ -36,6 +38,10 @@ export interface RoundExportPlayer {
   frontTotal: number;
   backTotal: number;
   summary: RoundExportSummary;
+  ogIndex: number | null;
+  playedTo: string | null;
+  playedToCaption: string | null;
+  where: string;
 }
 
 export function formatExportSummaryLines(summary: RoundExportSummary): string[] {
@@ -49,6 +55,7 @@ export function formatExportSummaryLines(summary: RoundExportSummary): string[] 
   lines.push(`Scramble: ${summary.scramble}`);
   lines.push(`Penalties: ${summary.penalties}`);
   lines.push(`Net: ${summary.net}`);
+  lines.push(`Handicap score: ${summary.handicapScore}`);
   return lines;
 }
 
@@ -57,6 +64,8 @@ export interface RoundExportData {
   courseLocation: string;
   dateLabel: string;
   formatLabel: string;
+  modeLabel: string | null;
+  partial: boolean;
   players: RoundExportPlayer[];
 }
 
@@ -72,7 +81,8 @@ function slugify(text: string): string {
 export function buildRoundExportData(
   round: Round,
   course: Course,
-  players: Player[]
+  players: Player[],
+  rounds: Round[] = []
 ): RoundExportData {
   const roundConfig = {
     roundLength: round.roundLength,
@@ -93,14 +103,18 @@ export function buildRoundExportData(
         holes.reduce((sum, h) => sum + (h.score ?? 0), 0);
 
       const stats = recapStats(playerScore.details, playerScore.scores, course);
-      const inPlay = getHolesInPlay(course, roundConfig);
-      const played = inPlay.flatMap((n) => {
-        const hole = course.holes.find((h) => h.number === n);
-        const score = playerScore.scores.find((s) => s.holeNumber === n)?.score;
-        return hole && score != null ? [{ par: hole.par, score, strokeIndex: hole.strokeIndex }] : [];
-      });
-      const net =
-        played.length === inPlay.length && inPlay.length > 0 ? adjustedGrossScore(played, null) : null;
+      const figures = recapNetFigures({ round, course, playerScore });
+      const others = rounds.filter((r) => r.id !== round.id);
+      const indexBefore = rounds.length
+        ? computeWhsForPlayer(playerScore.playerId, others, [course]).index
+        : null;
+      const playedTo = playedToToday({ round, course, playerScore, indexBefore });
+      const where =
+        stats.putts == null && stats.gir == null
+          ? "No putts or greens were recorded for this round."
+          : `Where strokes went: ${stats.penalties ?? 0} penalty stroke${(stats.penalties ?? 0) === 1 ? "" : "s"}` +
+            (stats.threePuttHoles.length ? ` and ${stats.threePuttHoles.length} three-putt-or-worse hole${stats.threePuttHoles.length === 1 ? "" : "s"}` : "") +
+            (stats.knownGir ? `. Greens missed: ${stats.greensMissed}.` : ".");
       const puttsByHole = (playerScore.details ?? [])
         .filter((d) => d.putts != null)
         .sort((a, b) => a.holeNumber - b.holeNumber)
@@ -129,8 +143,15 @@ export function buildRoundExportData(
           misses: stats.firMisses,
           scramble: stats.scramble ? `${stats.scramble.num}/${stats.scramble.den}` : "—",
           penalties: stats.penalties == null ? "—" : String(stats.penalties),
-          net: net == null ? "—" : String(net),
+          net: figures.net == null ? "—" : String(figures.net),
+          handicapScore: figures.handicapScore == null ? "—" : String(figures.handicapScore),
+          greensPct: stats.gir ? `${stats.gir.pct}%` : null,
+          fairwaysPct: stats.fir ? `${stats.fir.pct}%` : null,
         },
+        ogIndex: round.tee?.indexAtStart ?? player.handicap ?? null,
+        playedTo: playedTo ? playedTo.value.toFixed(1) : null,
+        playedToCaption: playedTo?.caption ?? null,
+        where,
       };
     })
     .filter((entry) => entry !== null)
@@ -146,6 +167,8 @@ export function buildRoundExportData(
       day: "numeric",
     }),
     formatLabel: getRoundFormatLabel(course, roundConfig),
+    modeLabel: round.scoringMode === "fast" ? "Fast mode" : round.scoringMode === "detailed" ? "Detailed" : null,
+    partial: round.partial === true,
     players: exportPlayers,
   };
 }
@@ -296,229 +319,185 @@ function pdfBlobFromDoc(doc: import("jspdf").jsPDF): Blob {
   return new Blob([doc.output("arraybuffer")], { type: "application/pdf" });
 }
 
-type PdfDoc = import("jspdf").jsPDF & { lastAutoTable: { finalY: number } };
-
-function getTableEndY(doc: PdfDoc): number {
-  return doc.lastAutoTable.finalY;
-}
-
-
-/** Draw official scorecard circle/square marks centered on an autoTable cell. */
-function drawScoreMarkOnCell(
+function drawScoreMarkAt(
   doc: import("jspdf").jsPDF,
-  cell: { x: number; y: number; width: number; height: number },
-  vsPar: number | null
+  cx: number,
+  cy: number,
+  vsPar: number | null,
+  maxR: number
 ): void {
   const kind = scoreMark(vsPar);
   const rings = markRingCount(kind);
-  if (rings === 0) return;
-
-  const cx = cell.x + cell.width / 2;
-  const cy = cell.y + cell.height / 2;
-  const maxR = Math.min(cell.width, cell.height) / 2 - 1.5;
-  if (maxR < 4) return;
-
+  if (rings === 0 || maxR < 4) return;
   const under = isCircleMark(kind);
-  if (under) {
-    doc.setDrawColor(15, 61, 36); // dark green
-  } else {
-    doc.setDrawColor(139, 41, 66); // burgundy
-  }
+  doc.setDrawColor(under ? 15 : 139, under ? 61 : 41, under ? 36 : 66);
   doc.setLineWidth(0.9);
-
   for (let i = 0; i < rings; i++) {
     const r = maxR - i * 2.2;
     if (r < 3) break;
-    if (under) {
-      doc.circle(cx, cy, r, "S");
-    } else {
-      const side = r * 2;
-      doc.rect(cx - r, cy - r, side, side, "S");
-    }
+    if (under) doc.circle(cx, cy, r, "S");
+    else doc.rect(cx - r, cy - r, r * 2, r * 2, "S");
   }
+}
+
+function drawMarkedScore(
+  doc: import("jspdf").jsPDF,
+  x: number,
+  y: number,
+  w: number,
+  score: number | null,
+  vsPar: number | null
+): void {
+  const cx = x + w / 2;
+  const cy = y + 11;
+  doc.setTextColor(5, 27, 20);
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(9);
+  doc.text(score == null ? "—" : String(score), cx, cy + 3, { align: "center" });
+  if (score != null) drawScoreMarkAt(doc, cx, cy, vsPar, 9);
 }
 
 export async function generateRoundPdf(data: RoundExportData): Promise<Blob> {
   const { default: jsPDF } = await import("jspdf");
-  const { default: autoTable } = await import("jspdf-autotable");
-
-  const doc = new jsPDF({ unit: "pt", format: "letter" }) as PdfDoc;
+  const doc = new jsPDF({ unit: "pt", format: "letter" });
   const pageWidth = doc.internal.pageSize.getWidth();
-  const margin = 40;
-  const gold = [197, 163, 111] as [number, number, number];
-  const green = [5, 27, 20] as [number, number, number];
-  const muted = [90, 107, 98] as [number, number, number];
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const margin = 36;
+  const gold: [number, number, number] = [197, 163, 111];
+  const green: [number, number, number] = [5, 27, 20];
+  const muted: [number, number, number] = [90, 107, 98];
+  const cream: [number, number, number] = [250, 247, 238];
+  const player = data.players[0];
 
+  doc.setFillColor(...cream);
+  doc.rect(0, 0, pageWidth, pageHeight, "F");
   doc.setFillColor(...green);
-  doc.rect(0, 0, pageWidth, 72, "F");
+  doc.rect(0, 0, pageWidth, 64, "F");
   doc.setTextColor(...gold);
-  doc.setFontSize(22);
   doc.setFont("helvetica", "bold");
-  doc.text("OG Golf", margin, 36);
-  doc.setFontSize(11);
+  doc.setFontSize(20);
+  doc.text("OG Golf", margin, 30);
   doc.setFont("helvetica", "normal");
-  doc.text("Scorecard", margin, 54);
+  doc.setFontSize(10);
+  doc.text(data.partial ? "Partial round" : "Round complete", margin, 48);
 
+  let y = 88;
   doc.setTextColor(...green);
-  doc.setFontSize(18);
   doc.setFont("helvetica", "bold");
-  doc.text(data.courseName, margin, 100);
-  doc.setFontSize(11);
+  doc.setFontSize(16);
+  doc.text(data.courseName, margin, y);
+  y += 16;
   doc.setFont("helvetica", "normal");
+  doc.setFontSize(10);
   doc.setTextColor(...muted);
-  doc.text(data.courseLocation, margin, 118);
-  doc.text(data.dateLabel, margin, 134);
-  doc.text(data.formatLabel, margin, 150);
+  const meta = [data.formatLabel, data.dateLabel, data.modeLabel].filter(Boolean).join("  ·  ");
+  doc.text(meta, margin, y);
+  y += 22;
 
-  autoTable(doc, {
-    startY: 168,
-    head: [["Player", "Total", "vs Par", "Holes"]],
-    body: data.players.map((player) => [
-      player.nickname ? `${player.name} (${player.nickname})` : player.name,
-      String(player.total),
-      formatVsPar(player.vsPar),
-      String(player.holes.filter((h) => h.score !== null).length),
-    ]),
-    theme: "grid",
-    headStyles: { fillColor: green, textColor: gold, fontStyle: "bold" },
-    styles: { fontSize: 10, cellPadding: 6 },
-    alternateRowStyles: { fillColor: [240, 247, 240] },
-    margin: { left: margin, right: margin },
-  });
-
-  let cursorY = getTableEndY(doc) + 24;
-
-  for (const player of data.players) {
-    if (cursorY > doc.internal.pageSize.getHeight() - 120) {
-      doc.addPage();
-      cursorY = margin;
-    }
-
+  if (player) {
+    doc.setFillColor(241, 236, 220);
+    doc.roundedRect(margin, y, pageWidth - margin * 2, 78, 10, 10, "F");
+    doc.setDrawColor(...gold);
+    doc.roundedRect(margin, y, pageWidth - margin * 2, 78, 10, 10, "S");
+    doc.setTextColor(...muted);
+    doc.setFontSize(9);
+    doc.text("GROSS SCORE", margin + 14, y + 18);
     doc.setTextColor(...green);
-    doc.setFontSize(13);
     doc.setFont("helvetica", "bold");
-    doc.text(
-      `${player.name} — ${player.total} (${formatVsPar(player.vsPar)})`,
-      margin,
-      cursorY
-    );
-    cursorY += 10;
-
-    const is18 = player.holes.length > 9;
-    if (is18) {
-      const front = player.holes.filter((h) => h.number <= 9);
-      const back = player.holes.filter((h) => h.number > 9);
-
-      // Column map for SCORE row (body index 1): 0-8 front, 9 OUT, 10-18 back, 19 IN, 20 TOT
-      const scoreVsParByCol: Array<number | null> = [
-        ...front.map((h) => h.vsPar),
-        null, // OUT
-        ...back.map((h) => h.vsPar),
-        null, // IN
-        null, // TOT
-      ];
-
-      autoTable(doc, {
-        startY: cursorY,
-        head: [
-          [
-            ...front.map((h) => String(h.number)),
-            "OUT",
-            ...back.map((h) => String(h.number)),
-            "IN",
-            "TOT",
-          ],
-        ],
-        body: [
-          [
-            ...front.map((h) => String(h.par)),
-            String(front.reduce((s, h) => s + h.par, 0)),
-            ...back.map((h) => String(h.par)),
-            String(back.reduce((s, h) => s + h.par, 0)),
-            String(
-              front.reduce((s, h) => s + h.par, 0) + back.reduce((s, h) => s + h.par, 0)
-            ),
-          ],
-          [
-            ...front.map((h) => (h.score !== null ? String(h.score) : "—")),
-            String(player.frontTotal || "—"),
-            ...back.map((h) => (h.score !== null ? String(h.score) : "—")),
-            String(player.backTotal || "—"),
-            String(player.total),
-          ],
-        ],
-        theme: "grid",
-        headStyles: { fillColor: green, textColor: gold, fontSize: 8 },
-        styles: { fontSize: 8, cellPadding: 4, halign: "center" },
-        margin: { left: margin, right: margin },
-        didDrawCell: (hookData) => {
-          if (hookData.section !== "body" || hookData.row.index !== 1) return;
-          const vs = scoreVsParByCol[hookData.column.index];
-          if (vs === null || vs === undefined) return;
-          drawScoreMarkOnCell(doc, hookData.cell, vs);
-        },
-      });
-    } else {
-      autoTable(doc, {
-        startY: cursorY,
-        head: [["Hole", "Par", "Score", "vs Par"]],
-        body: player.holes.map((hole) => [
-          String(hole.number),
-          String(hole.par),
-          hole.score !== null ? String(hole.score) : "—",
-          hole.vsPar !== null ? formatVsPar(hole.vsPar) : "—",
-        ]),
-        theme: "grid",
-        headStyles: { fillColor: green, textColor: gold },
-        styles: { fontSize: 9, cellPadding: 5 },
-        margin: { left: margin, right: margin },
-        didDrawCell: (hookData) => {
-          // Score column only (index 2) — leave Hole/Par/vs Par and totals alone
-          if (hookData.section !== "body" || hookData.column.index !== 2) return;
-          const hole = player.holes[hookData.row.index];
-          if (!hole) return;
-          drawScoreMarkOnCell(doc, hookData.cell, hole.vsPar);
-        },
-      });
-    }
-
-    cursorY = getTableEndY(doc) + 16;
-
-    const summaryLines = formatExportSummaryLines(player.summary);
-    const needed = 18 + summaryLines.length * 13;
-    if (cursorY > doc.internal.pageSize.getHeight() - needed - 48) {
-      doc.addPage();
-      cursorY = margin;
-    }
-    doc.setTextColor(...green);
-    doc.setFontSize(11);
-    doc.setFont("helvetica", "bold");
-    doc.text("Round stats", margin, cursorY);
-    cursorY += 14;
-    doc.setFont("helvetica", "normal");
+    doc.setFontSize(32);
+    doc.text(String(player.total || "—"), margin + 14, y + 54);
+    doc.setFontSize(16);
+    doc.text(formatVsPar(player.vsPar), pageWidth - margin - 14, y + 28, { align: "right" });
     doc.setFontSize(10);
-    doc.setTextColor(...muted);
-    for (const line of summaryLines) {
-      doc.text(line, margin, cursorY);
-      cursorY += 13;
+    if (player.ogIndex != null) {
+      doc.text(`Your OG Index ${player.ogIndex}`, pageWidth - margin - 14, y + 46, { align: "right" });
     }
-    cursorY += 10;
+    if (player.playedTo) {
+      doc.setFont("helvetica", "normal");
+      doc.setTextColor(...muted);
+      doc.text(`Played to ~${player.playedTo} today`, pageWidth - margin - 14, y + 60, { align: "right" });
+      if (player.playedToCaption) {
+        doc.setFontSize(8);
+        doc.text(player.playedToCaption, pageWidth - margin - 14, y + 72, { align: "right" });
+      }
+    }
+    y += 94;
+
+    const tiles: Array<[string, string, string | null]> = [
+      ["PUTTS", player.summary.putts, player.summary.puttsPerHole ? `${player.summary.puttsPerHole} per hole` : null],
+      ["GREENS", player.summary.greens.split(" ")[0], player.summary.greensPct],
+      ["FAIRWAYS", player.summary.fairways.split(" ")[0], [player.summary.fairwaysPct, player.summary.misses].filter(Boolean).join(" · ") || null],
+      ["SCRAMBLE", player.summary.scramble, player.summary.scramble === "—" ? null : "par saved"],
+      ["PENALTIES", player.summary.penalties, null],
+      ["NET", player.summary.net, null],
+      ["HANDICAP SCORE", player.summary.handicapScore, "adjusted"],
+    ];
+    const cols = 4;
+    const gap = 8;
+    const tileW = (pageWidth - margin * 2 - gap * (cols - 1)) / cols;
+    const tileH = 52;
+    tiles.forEach((tile, i) => {
+      const col = i % cols;
+      const row = Math.floor(i / cols);
+      const x = margin + col * (tileW + gap);
+      const ty = y + row * (tileH + gap);
+      doc.setFillColor(255, 255, 255);
+      doc.setDrawColor(180, 190, 180);
+      doc.roundedRect(x, ty, tileW, tileH, 6, 6, "FD");
+      doc.setTextColor(...green);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(14);
+      doc.text(tile[1], x + tileW / 2, ty + 22, { align: "center" });
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(7);
+      doc.setTextColor(...muted);
+      doc.text(tile[0], x + tileW / 2, ty + 34, { align: "center" });
+      if (tile[2]) doc.text(tile[2], x + tileW / 2, ty + 44, { align: "center", maxWidth: tileW - 8 });
+    });
+    y += Math.ceil(tiles.length / cols) * (tileH + gap) + 8;
+
+    const front = player.holes.filter((h) => h.number <= 9);
+    const back = player.holes.filter((h) => h.number > 9);
+    const drawNine = (holes: typeof player.holes, label: string, total: number) => {
+      if (holes.length === 0) return;
+      doc.setTextColor(...muted);
+      doc.setFontSize(8);
+      doc.text("SCORECARD", margin, y);
+      y += 12;
+      const cellW = (pageWidth - margin * 2) / (holes.length + 1);
+      holes.forEach((h, i) => {
+        doc.setTextColor(...muted);
+        doc.setFontSize(8);
+        doc.text(String(h.number), margin + i * cellW + cellW / 2, y, { align: "center" });
+        drawMarkedScore(doc, margin + i * cellW, y + 4, cellW, h.score, h.vsPar);
+      });
+      doc.setTextColor(...green);
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(9);
+      doc.text(label, margin + holes.length * cellW + cellW / 2, y, { align: "center" });
+      doc.text(String(total || "—"), margin + holes.length * cellW + cellW / 2, y + 16, { align: "center" });
+      y += 32;
+    };
+    drawNine(front, "OUT", player.frontTotal);
+    drawNine(back, "IN", player.backTotal);
+    doc.setTextColor(...green);
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(11);
+    doc.text(`Total ${player.total}`, pageWidth - margin, y, { align: "right" });
+    y += 18;
+
+    doc.setFillColor(241, 236, 220);
+    doc.roundedRect(margin, y, pageWidth - margin * 2, 36, 8, 8, "F");
+    doc.setTextColor(...green);
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(9);
+    doc.text(player.where, margin + 10, y + 22, { maxWidth: pageWidth - margin * 2 - 20 });
   }
 
-  const pageCount = doc.getNumberOfPages();
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
-    doc.setFontSize(8);
-    doc.setTextColor(...muted);
-    const pageH = doc.internal.pageSize.getHeight();
-    doc.text(SCORE_MARK_LEGEND, pageWidth / 2, pageH - 36, { align: "center" });
-    doc.text(
-      `Generated by OG Golf • Page ${i} of ${pageCount}`,
-      pageWidth / 2,
-      pageH - 24,
-      { align: "center" }
-    );
-  }
+  doc.setFontSize(8);
+  doc.setTextColor(...muted);
+  doc.text(SCORE_MARK_LEGEND, pageWidth / 2, pageHeight - 32, { align: "center" });
+  doc.text("OG Golf", pageWidth / 2, pageHeight - 20, { align: "center" });
 
   return pdfBlobFromDoc(doc);
 }
