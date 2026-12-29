@@ -164,6 +164,19 @@ export function applyCourseMapPreset(course: Course): Course {
   let changed = next !== course;
   for (const presetHole of preset.holeMaps) {
     const existing = holeMaps.find((h) => h.holeNumber === presetHole.holeNumber);
+    // Earlier Quito preset put hole 17's tee on the wrong side of the pond.
+    // Replace only that exact old point; a tee the golfer moved stays put.
+    if (
+      presetHole.holeNumber === 17 &&
+      existing?.tee?.lat === -0.100576 &&
+      existing?.tee?.lng === -78.492929 &&
+      presetHole.tee
+    ) {
+      const idx = holeMaps.findIndex((h) => h.holeNumber === 17);
+      holeMaps[idx] = { ...existing, tee: { ...presetHole.tee } };
+      changed = true;
+      continue;
+    }
     if (holeHasMarkers(existing)) continue;
     const idx = holeMaps.findIndex((h) => h.holeNumber === presetHole.holeNumber);
     if (idx >= 0) holeMaps[idx] = { ...presetHole };

@@ -24,6 +24,29 @@ describe("course map preset matching", () => {
   it("loads 18 Quito holes", () => {
     expect(QUITO_TENIS_MAP_PRESET.holeMaps).toHaveLength(18);
     expect(presetHoleMap("Quito Tenis y Golf Club", 1)?.tee).toEqual({ lat: -0.098162, lng: -78.496775 });
+    expect(presetHoleMap("Quito Tenis y Golf Club", 17)?.tee).toEqual({ lat: -0.100417, lng: -78.492462 });
+    expect(presetHoleMap("Quito Tenis y Golf Club", 17)?.green).toEqual({ lat: -0.095979, lng: -78.493589 });
+  });
+
+  it("replaces the old hole 17 preset tee and leaves a user-moved tee alone", () => {
+    const old = course("Quito Tenis y Golf Club", [
+      {
+        holeNumber: 17,
+        tee: { lat: -0.100576, lng: -78.492929 },
+        green: { lat: -0.095979, lng: -78.493589 },
+      },
+    ]);
+    expect(applyCourseMapPreset(old).holeMaps!.find((h) => h.holeNumber === 17)?.tee).toEqual({
+      lat: -0.100417,
+      lng: -78.492462,
+    });
+    const moved = course("Quito Tenis y Golf Club", [
+      { holeNumber: 17, tee: { lat: -0.1004, lng: -78.4924 }, green: { lat: -0.095979, lng: -78.493589 } },
+    ]);
+    expect(applyCourseMapPreset(moved).holeMaps!.find((h) => h.holeNumber === 17)?.tee).toEqual({
+      lat: -0.1004,
+      lng: -78.4924,
+    });
   });
 
   it("lets a user-set hole win over the preset", () => {

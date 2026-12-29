@@ -34,7 +34,7 @@ const QUITO_TENIS_HOLES: HoleMap[] = [
   { holeNumber: 14, tee: { lat: -0.101639, lng: -78.491408 }, green: { lat: -0.102854, lng: -78.494638 }, greenFront: { lat: -0.102834, lng: -78.494584 }, greenBack: { lat: -0.102902, lng: -78.494767 } },
   { holeNumber: 15, tee: { lat: -0.102027, lng: -78.495288 }, green: { lat: -0.101133, lng: -78.491693 }, greenFront: { lat: -0.101157, lng: -78.491787 }, greenBack: { lat: -0.101109, lng: -78.491593 } },
   { holeNumber: 16, tee: { lat: -0.100655, lng: -78.491173 }, green: { lat: -0.100714, lng: -78.492699 }, greenFront: { lat: -0.100711, lng: -78.492614 }, greenBack: { lat: -0.100721, lng: -78.492867 } },
-  { holeNumber: 17, tee: { lat: -0.100576, lng: -78.492929 }, green: { lat: -0.095979, lng: -78.493589 }, greenFront: { lat: -0.096092, lng: -78.493573 }, greenBack: { lat: -0.095895, lng: -78.493601 } },
+  { holeNumber: 17, tee: { lat: -0.100417, lng: -78.492462 }, green: { lat: -0.095979, lng: -78.493589 }, greenFront: { lat: -0.096092, lng: -78.493573 }, greenBack: { lat: -0.095895, lng: -78.493601 } },
   { holeNumber: 18, tee: { lat: -0.095431, lng: -78.493616 }, green: { lat: -0.098026, lng: -78.49575 }, greenFront: { lat: -0.097905, lng: -78.49565 }, greenBack: { lat: -0.098118, lng: -78.495825 } },
 ];
 
