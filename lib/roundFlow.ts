@@ -1,10 +1,12 @@
 import type {
   ActiveRound,
   Course,
+  HoleDetail,
   HoleScore,
   Player,
   PlayerRoundScore,
   Round,
+  ShotLog,
   TeeGender,
 } from "@/lib/types";
 import { getDefaultRoundConfig, getHolesInPlay } from "@/lib/calculations";
@@ -12,6 +14,7 @@ import { isActiveRoundFullyScored as readIsActiveRoundFullyScored } from "@/lib/
 import { focusPlayerIdForRound, isRoundFullyScoredFor, requiredPlayerIds } from "@/lib/me";
 import { teeRatingFor } from "@/lib/tees";
 import { strokesOnHole, whsIndexBefore } from "@/lib/whs";
+import { detailsForSavedPlayer, scoringModeOf } from "@/lib/scoring";
 
 export function courseForActiveRound(
   courses: Course[],
@@ -72,12 +75,22 @@ export function finishRoundMissingAlert(singlePlayer: boolean, missing: string[]
 export function savedRoundFromActive(
   activeRound: ActiveRound,
   existing: Round | undefined,
-  markComplete: boolean
+  markComplete: boolean,
+  course?: Course | null
 ): Round {
-  const playerScores: PlayerRoundScore[] = activeRound.playerIds.map((pid) => ({
-    playerId: pid,
-    scores: [...(activeRound.scores[pid] || [])],
-  }));
+  const mode = scoringModeOf(activeRound);
+  const playerScores: PlayerRoundScore[] = activeRound.playerIds.map((pid) => {
+    const scores = [...(activeRound.scores[pid] || [])];
+    const details =
+      course && (activeRound.scoringMode || activeRound.holeDetails || activeRound.shotLog)
+        ? detailsForSavedPlayer({ mode, playerId: pid, scores, round: activeRound, course })
+        : activeRound.holeDetails?.[pid];
+    return {
+      playerId: pid,
+      scores,
+      ...(details && details.length > 0 ? { details } : {}),
+    };
+  });
   return {
     id: activeRound.id,
     courseId: activeRound.courseId,
@@ -89,6 +102,7 @@ export function savedRoundFromActive(
     nineSide: activeRound.nineSide,
     startingHole: activeRound.startingHole,
     ...(activeRound.tee ? { tee: activeRound.tee } : {}),
+    ...(activeRound.scoringMode ? { scoringMode: activeRound.scoringMode } : {}),
   };
 }
 
@@ -102,8 +116,15 @@ export function resumedActiveRoundFromHistory(round: Round, course: Course): Act
 
   const playerIds = round.playerScores.map((ps) => ps.playerId);
   const scores: Record<string, HoleScore[]> = {};
+  const holeDetails: Record<string, HoleDetail[]> = {};
+  const shotLog: Record<string, ShotLog[]> = {};
   round.playerScores.forEach((ps) => {
     scores[ps.playerId] = [...ps.scores];
+    if (ps.details && ps.details.length > 0) {
+      holeDetails[ps.playerId] = [...ps.details];
+      const shots = ps.details.flatMap((d) => d.shots || []);
+      if (shots.length > 0) shotLog[ps.playerId] = shots;
+    }
   });
 
   return {
@@ -116,6 +137,9 @@ export function resumedActiveRoundFromHistory(round: Round, course: Course): Act
     nineSide: roundConfig.nineSide,
     startingHole: roundConfig.startingHole,
     ...(round.tee ? { tee: round.tee } : {}),
+    ...(round.scoringMode ? { scoringMode: round.scoringMode } : {}),
+    ...(Object.keys(holeDetails).length > 0 ? { holeDetails } : {}),
+    ...(Object.keys(shotLog).length > 0 ? { shotLog } : {}),
   };
 }
 

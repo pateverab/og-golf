@@ -144,6 +144,7 @@ export function AppShell({ app }: { app: GolfApp }) {
             </div>
             <div className="mt-1 text-lg font-semibold leading-snug" data-control="resume-banner-text">
               Round in progress at {currentCourseForActiveRound?.name ?? "Unknown course"} · Hole {currentHole}
+              {activeRound.scoringMode === "detailed" ? " · Detailed" : ""}
             </div>
             <div className="mt-4 flex gap-3">
               <button

@@ -23,6 +23,9 @@ export function PlayScreen({ app }: { app: GolfApp }) {
     updateScore,
     adjustScore,
     setScoreToPar,
+    clearScore,
+    updateFastDraft,
+    commitFastHole,
     setCurrentHole,
     saveActiveRound,
     pauseActiveRound,
@@ -62,6 +65,9 @@ export function PlayScreen({ app }: { app: GolfApp }) {
         onUpdateScore={(playerId, score) => updateScore(playerId, currentHole, score)}
         onAdjustScore={(playerId, delta) => adjustScore(playerId, currentHole, delta)}
         onSetToPar={(playerId) => setScoreToPar(playerId, currentHole, holeParFor(currentCourseForActiveRound, currentHole))}
+        onClearScore={(playerId) => clearScore(playerId, currentHole)}
+        onFastDraft={(playerId, draft) => updateFastDraft(playerId, currentHole, draft)}
+        onFastCommit={(playerId) => commitFastHole(playerId, currentHole)}
         onGoToHole={(hole) => setCurrentHole(hole)}
         onFinish={() => saveActiveRound(true)}
         onPause={pauseActiveRound}

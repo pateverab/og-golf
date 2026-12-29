@@ -111,6 +111,15 @@ export function isStoredActiveRound(v: unknown): v is StoredActiveRound {
     )) return false;
   }
   if (r.tee !== undefined && !isObject(r.tee)) return false;
+  if (r.scoringMode !== undefined && r.scoringMode !== "fast" && r.scoringMode !== "detailed") return false;
+  if (r.holeDetails !== undefined) {
+    if (!isObject(r.holeDetails) || !Object.values(r.holeDetails).every(
+      (list) => Array.isArray(list) && list.every((d) => isObject(d) && typeof d.holeNumber === "number")
+    )) return false;
+  }
+  if (r.fastDrafts !== undefined) {
+    if (!isObject(r.fastDrafts) || !Object.values(r.fastDrafts).every((holes) => isObject(holes))) return false;
+  }
   return true;
 }
 

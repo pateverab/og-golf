@@ -3,6 +3,7 @@
 import { useGolfApp } from "@/hooks/useGolfApp";
 import { PlayScreen } from "@/components/screens/PlayScreen";
 import { AppShell } from "@/components/screens/AppShell";
+import { RecapScreen } from "@/components/screens/RecapScreen";
 
 export default function GolfScoreTracker() {
   const app = useGolfApp();
@@ -12,6 +13,23 @@ export default function GolfScoreTracker() {
   // under / behind it. PlayHoleShell locks html/body while mounted.
   if (app.isPlaySurfaceActive) {
     return <PlayScreen app={app} />;
+  }
+
+  const recapRound = app.recapRoundId ? app.rounds.find((r) => r.id === app.recapRoundId) : null;
+  const recapCourse = recapRound ? app.courses.find((c) => c.id === recapRound.courseId) : null;
+  if (recapRound && recapCourse) {
+    return (
+      <RecapScreen
+        round={recapRound}
+        course={recapCourse}
+        players={app.players}
+        meId={app.meId}
+        onDone={() => {
+          app.setRecapRoundId(null);
+          app.setActiveTab("home");
+        }}
+      />
+    );
   }
 
   return <AppShell app={app} />;

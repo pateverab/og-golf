@@ -4,10 +4,12 @@ import React, { useEffect, useState } from "react";
 import { useGolfStore } from "@/hooks/useGolfStore";
 import {
   withUpdatedHoleScore,
+  withClearedHoleScore,
   withRecordedLiveStroke,
   withUndoLastLiveStroke,
   withHoleOut,
   withClearedLiveStrokesForHole,
+  withClearedShotLogForHole,
   withRestartedRound,
   withoutIncompleteDraft,
 } from "@/lib/activeRound";
@@ -20,7 +22,22 @@ import {
   RoundLength,
   Lie,
   TeeGender,
+  ScoringMode,
+  FastHoleDraft,
 } from "@/lib/types";
+import {
+  commitFastDraft,
+  defaultFastDraft,
+  getFastDraft,
+  pickedUpScore,
+  scoringModeOf,
+  unknownManualDetail,
+  withCommittedFastDrafts,
+  withFastDraft,
+  withHoleDetail,
+  withoutHoleDetail,
+} from "@/lib/scoring";
+import { readStoredScoringMode, writeStoredScoringMode } from "@/lib/settings";
 import { clearActiveRound as clearStoredActiveRound } from "@/lib/storage";
 import { clearCartLock } from "@/lib/cartLock";
 import {
@@ -46,6 +63,7 @@ import {
   resumedActiveRoundFromHistory,
   savedRoundFromActive,
   startCourseNeedsTee as courseNeedsTee,
+  strokesThisHoleForRound,
 } from "@/lib/roundFlow";
 import {
   buildBackup,
@@ -130,6 +148,12 @@ export function useGolfApp() {
   const [roundLengthForStart, setRoundLengthForStart] = useState<RoundLength>(18);
   const [nineSideForStart, setNineSideForStart] = useState<NineSide>("front");
   const [startingHoleForStart, setStartingHoleForStart] = useState<1 | 10>(1);
+  const [scoringModeForStart, setScoringModeForStart] = useState<ScoringMode>("fast");
+  const [recapRoundId, setRecapRoundId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!storageHydrated) return;
+    setScoringModeForStart(readStoredScoringMode());
+  }, [storageHydrated]);
   // ==================== ME (single-player mode) ====================
   // One "Me" profile plays every new round. Resolved once after storage
   // hydrates (stored id → player named Patricio → most rounds → first player)
@@ -322,7 +346,13 @@ export function useGolfApp() {
     setRoundLengthForStart(18);
     setNineSideForStart("front");
     setStartingHoleForStart(1);
+    setScoringModeForStart(readStoredScoringMode());
     setIsStartRoundModalOpen(true);
+  };
+
+  const setScoringModeForStartRound = (mode: ScoringMode) => {
+    setScoringModeForStart(mode);
+    writeStoredScoringMode(mode);
   };
 
   const selectCourseForStart = (courseId: string) => {
@@ -381,7 +411,7 @@ export function useGolfApp() {
         course,
         meId,
         { roundLength: roundLengthForStart, nineSide: nineSideForStart, startingHole: startingHoleForStart },
-        { id: generateId() }
+        { id: generateId(), scoringMode: scoringModeForStart }
       );
       const tee = teeSnapshotForStart(course);
       setActiveRound(tee ? { ...round, tee } : round);
@@ -416,6 +446,7 @@ export function useGolfApp() {
       roundLength: roundConfig.roundLength,
       nineSide: roundConfig.nineSide,
       startingHole: roundConfig.startingHole,
+      scoringMode: scoringModeForStart,
     };
     const tee = teeSnapshotForStart(course);
     if (tee) newActiveRound.tee = tee;
@@ -436,8 +467,58 @@ export function useGolfApp() {
     setActiveRound((prev) => {
       if (!prev) return prev;
       const scored = withUpdatedHoleScore(prev, playerId, holeNumber, newScore);
-      return withClearedLiveStrokesForHole(scored, playerId, holeNumber);
+      const cleared = withClearedLiveStrokesForHole(scored, playerId, holeNumber);
+      const withoutLog = withClearedShotLogForHole(cleared, playerId, holeNumber);
+      return withHoleDetail(withoutLog, playerId, unknownManualDetail(holeNumber));
     });
+  };
+
+  const clearScore = (playerId: string, holeNumber: number) => {
+    if (!activeRound) return;
+    setActiveRound((prev) => {
+      if (!prev) return prev;
+      const cleared = withClearedHoleScore(prev, playerId, holeNumber);
+      const noLive = withClearedLiveStrokesForHole(cleared, playerId, holeNumber);
+      const noLog = withClearedShotLogForHole(noLive, playerId, holeNumber);
+      return withoutHoleDetail(noLog, playerId, holeNumber);
+    });
+  };
+
+  const updateFastDraft = (playerId: string, holeNumber: number, draft: FastHoleDraft) => {
+    setActiveRound((prev) => (prev ? withFastDraft(prev, playerId, holeNumber, draft) : prev));
+  };
+
+  const commitFastHole = (playerId: string, holeNumber: number): boolean => {
+    if (!activeRound) return false;
+    const course = courses.find((c) => c.id === activeRound.courseId);
+    const par = course ? holeParFor(course, holeNumber) : 4;
+    let committed = false;
+    setActiveRound((prev) => {
+      if (!prev) return prev;
+      const draft = getFastDraft(prev, playerId, holeNumber) ?? defaultFastDraft(par);
+      const strokes = course
+        ? strokesThisHoleForRound({
+            activeRound: prev,
+            course,
+            currentHole: holeNumber,
+            meId,
+            rounds,
+            courses,
+          })
+        : null;
+      const ready = draft.pickedUp
+        ? { ...draft, score: pickedUpScore(par, strokes) }
+        : draft.score == null
+          ? defaultFastDraft(par)
+          : draft;
+      const result = commitFastDraft(ready, holeNumber, par);
+      if (!result) return prev;
+      committed = true;
+      const scored = withUpdatedHoleScore(prev, playerId, holeNumber, result.score);
+      const detailed = withHoleDetail(scored, playerId, result.detail);
+      return withFastDraft(detailed, playerId, holeNumber, null);
+    });
+    return committed;
   };
 
 
@@ -523,10 +604,18 @@ export function useGolfApp() {
     const course = getCurrentCourse();
     if (!course) return;
 
+    const roundToSave =
+      scoringModeOf(activeRound) === "fast" ? withCommittedFastDrafts(activeRound, course) : activeRound;
+
     // Gate Finish: do not mark completed (or count toward OG index) unless all holes are scored
-    if (markComplete && !isActiveRoundFullyScored()) {
+    if (markComplete && !readFullyScored({
+      activeRound: roundToSave,
+      course,
+      singlePlayer,
+      meId,
+    })) {
       const missing = missingFinishScoreLines({
-        activeRound,
+        activeRound: roundToSave,
         course,
         players,
         meId,
@@ -536,8 +625,8 @@ export function useGolfApp() {
       return;
     }
 
-    const existing = rounds.find((r) => r.id === activeRound.id);
-    const savedRound = savedRoundFromActive(activeRound, existing, markComplete);
+    const existing = rounds.find((r) => r.id === roundToSave.id);
+    const savedRound = savedRoundFromActive(roundToSave, existing, markComplete, course);
 
     const updatedRounds = existing
       ? rounds.map((r) => (r.id === savedRound.id ? savedRound : r))
@@ -555,6 +644,9 @@ export function useGolfApp() {
     setCurrentHole(1);
     clearStoredActiveRound();
     clearCartLock();
+    if (markComplete) {
+      setRecapRoundId(savedRound.id);
+    }
     setActiveTab("home");
   };
 
@@ -832,6 +924,10 @@ export function useGolfApp() {
     nineSideForStart,
     startingHoleForStart,
     setStartingHoleForStart,
+    scoringModeForStart,
+    setScoringModeForStartRound,
+    recapRoundId,
+    setRecapRoundId,
     meId,
     me,
     singlePlayer,
@@ -869,6 +965,9 @@ export function useGolfApp() {
     penaltyLiveStroke,
     holeOutLiveStroke,
     setScoreToPar,
+    clearScore,
+    updateFastDraft,
+    commitFastHole,
     saveActiveRound,
     pauseActiveRound,
     resumePausedRound,

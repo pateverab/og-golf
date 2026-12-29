@@ -31,6 +31,8 @@ export function SetupScreen({ app }: { app: GolfApp }) {
     startCourseNeedsTee,
     singlePlayer,
     meId,
+    scoringModeForStart,
+    setScoringModeForStartRound,
   } = app;
 
   return (
@@ -196,6 +198,38 @@ export function SetupScreen({ app }: { app: GolfApp }) {
               </div>
             );
           })()}
+
+          {selectedCourseForStart && (
+            <div data-control="scoring-mode-picker">
+              <div className="text-sm font-medium text-og-accent-text mb-2">Scoring</div>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setScoringModeForStartRound("fast")}
+                  aria-pressed={scoringModeForStart === "fast"}
+                  data-control="scoring-mode-fast"
+                  className={`p-4 rounded-2xl border text-left transition ${optionTileClass(scoringModeForStart === "fast")}`}
+                >
+                  <div className="font-medium">Fast</div>
+                  <div className={`text-xs mt-0.5 ${optionSubtextClass(scoringModeForStart === "fast")}`}>
+                    Score, putts, Next
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setScoringModeForStartRound("detailed")}
+                  aria-pressed={scoringModeForStart === "detailed"}
+                  data-control="scoring-mode-detailed"
+                  className={`p-4 rounded-2xl border text-left transition ${optionTileClass(scoringModeForStart === "detailed")}`}
+                >
+                  <div className="font-medium">Detailed</div>
+                  <div className={`text-xs mt-0.5 ${optionSubtextClass(scoringModeForStart === "detailed")}`}>
+                    Lie + stroke clicker
+                  </div>
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Choose Players (multiplayer only; single-player rounds are always just Me) */}
           {MULTIPLAYER_ENABLED && selectedCourseForStart && (
