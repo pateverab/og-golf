@@ -3,6 +3,7 @@
 import { Modal } from "@/components/Modal";
 import { StorageWarning } from "@/components/StorageWarning";
 import { CourseForm } from "@/components/CourseForm";
+import { HoleMapSetup } from "@/components/HoleMapSetup";
 import { PlayerForm } from "@/components/PlayerForm";
 import { PlayerDetailModal } from "@/components/PlayerDetailModal";
 import { ThemeToggle } from "@/components/ThemeToggle";
@@ -41,6 +42,10 @@ export function AppShell({ app }: { app: GolfApp }) {
     editingCourseId,
     courses,
     handleSaveCourse,
+    mapSetupCourseId,
+    closeHoleMapSetup,
+    handleSaveHoleMap,
+    handleAutosaveHoleMap,
     isPlayerModalOpen,
     closePlayerModal,
     singlePlayer,
@@ -221,6 +226,15 @@ export function AppShell({ app }: { app: GolfApp }) {
           onCancel={closeCourseModal}
         />
       </Modal>
+
+      {mapSetupCourseId && courses.find((c) => c.id === mapSetupCourseId) && (
+        <HoleMapSetup
+          course={courses.find((c) => c.id === mapSetupCourseId)!}
+          onSave={handleSaveHoleMap}
+          onAutosave={handleAutosaveHoleMap}
+          onClose={closeHoleMapSetup}
+        />
+      )}
 
       {/* Add / Edit Player Modal */}
       <Modal

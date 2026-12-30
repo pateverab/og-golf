@@ -86,6 +86,11 @@ export function CourseForm({ onSave, onCancel, initialCourse }: CourseFormProps)
       : generateDefaultHoles(18)
   );
   const [tees, setTees] = useState<TeeDraft[]>((initialCourse?.tees ?? []).map(teeToDraft));
+  const [centerLat, setCenterLat] = useState(initialCourse?.center ? String(initialCourse.center.lat) : "");
+  const [centerLng, setCenterLng] = useState(initialCourse?.center ? String(initialCourse.center.lng) : "");
+  const [elevationM, setElevationM] = useState(
+    initialCourse?.elevationM != null ? String(initialCourse.elevationM) : ""
+  );
   const [errors, setErrors] = useState<string[]>([]);
 
   useEffect(() => {
@@ -96,6 +101,9 @@ export function CourseForm({ onSave, onCancel, initialCourse }: CourseFormProps)
     setHoleCount(count);
     setHoles(initialCourse.holes.map((h) => ({ ...h })));
     setTees((initialCourse.tees ?? []).map(teeToDraft));
+    setCenterLat(initialCourse.center ? String(initialCourse.center.lat) : "");
+    setCenterLng(initialCourse.center ? String(initialCourse.center.lng) : "");
+    setElevationM(initialCourse.elevationM != null ? String(initialCourse.elevationM) : "");
   }, [initialCourse]);
 
   const setHoleCountAndResize = (count: 9 | 18) => {
@@ -131,6 +139,9 @@ export function CourseForm({ onSave, onCancel, initialCourse }: CourseFormProps)
     }));
     setHoles(newHoles);
     setTees((template.tees ?? []).map(teeToDraft));
+    setCenterLat(template.center ? String(template.center.lat) : "");
+    setCenterLng(template.center ? String(template.center.lng) : "");
+    setElevationM(template.elevationM != null ? String(template.elevationM) : "");
     setErrors([]);
   };
 
@@ -200,11 +211,19 @@ export function CourseForm({ onSave, onCancel, initialCourse }: CourseFormProps)
       return;
     }
     setErrors([]);
+    const lat = Number(centerLat);
+    const lng = Number(centerLng);
+    const elev = Number(elevationM);
     onSave({
       name: name.trim(),
       location: location.trim(),
       holes: finalHoles,
       tees: finalTees,
+      ...(Number.isFinite(lat) && Number.isFinite(lng) && centerLat.trim() && centerLng.trim()
+        ? { center: { lat, lng } }
+        : {}),
+      ...(Number.isFinite(elev) && elevationM.trim() ? { elevationM: elev } : {}),
+      ...(initialCourse?.holeMaps ? { holeMaps: initialCourse.holeMaps } : {}),
     });
   };
 
@@ -229,6 +248,47 @@ export function CourseForm({ onSave, onCancel, initialCourse }: CourseFormProps)
           onChange={(e) => setLocation(e.target.value)}
           className="golf-input w-full rounded-xl px-4 py-3"
         />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3" data-control="course-map-fields">
+        <label className="text-sm font-medium text-og-accent-text">
+          Center lat
+          <input
+            type="number"
+            step="any"
+            inputMode="decimal"
+            value={centerLat}
+            onChange={(e) => setCenterLat(e.target.value)}
+            data-control="course-center-lat"
+            className="golf-input mt-1 w-full rounded-xl px-3 py-2"
+          />
+        </label>
+        <label className="text-sm font-medium text-og-accent-text">
+          Center lng
+          <input
+            type="number"
+            step="any"
+            inputMode="decimal"
+            value={centerLng}
+            onChange={(e) => setCenterLng(e.target.value)}
+            data-control="course-center-lng"
+            className="golf-input mt-1 w-full rounded-xl px-3 py-2"
+          />
+        </label>
+        <label className="col-span-2 text-sm font-medium text-og-accent-text">
+          Elevation (metres)
+          <input
+            type="number"
+            inputMode="numeric"
+            value={elevationM}
+            onChange={(e) => setElevationM(e.target.value)}
+            data-control="course-elevation"
+            className="golf-input mt-1 w-full rounded-xl px-3 py-2"
+          />
+          <span className="block text-xs text-og-muted font-normal mt-1">
+            Used for the club-hint altitude estimate. Leave blank if unknown.
+          </span>
+        </label>
       </div>
 
       <div>

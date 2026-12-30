@@ -43,6 +43,27 @@ export interface RoundTee {
   indexAtStart?: number;
 }
 
+/** WGS84 point. Distances in this app are yards. */
+export interface LatLng {
+  lat: number;
+  lng: number;
+}
+
+/**
+ * Tap-to-set hole geometry. Green center is required for live yardages.
+ * Tee is at least one point; per-tee-set points are optional.
+ */
+export interface HoleMap {
+  holeNumber: number;
+  /** Default tee (used when the round's tee has no dedicated point). */
+  tee?: LatLng;
+  /** Optional tee points keyed by course tee id. */
+  tees?: Record<string, LatLng>;
+  green?: LatLng;
+  greenFront?: LatLng;
+  greenBack?: LatLng;
+}
+
 export interface Course {
   id: string;
   name: string;
@@ -51,6 +72,12 @@ export interface Course {
   createdAt: string;
   /** Tees with rating/slope (WHS). Absent on legacy courses. */
   tees?: Tee[];
+  /** Map start / fallback center. Absent until setup or a known-course seed. */
+  center?: LatLng;
+  /** Course elevation in metres, used for the altitude club-hint estimate. */
+  elevationM?: number;
+  /** Per-hole tee / green points. Absent on courses without a hole map. */
+  holeMaps?: HoleMap[];
 }
 
 export interface Player {
@@ -72,6 +99,8 @@ export interface Player {
   /** Optional; distances in this app are yards. */
   handedness?: "left" | "right";
   distanceUnit?: "yards" | "meters";
+  /** My Bag. Absent until seeded or edited. Club identity is always `Club.id`. */
+  bag?: Club[];
   updatedAt: string;
 }
 

@@ -24,6 +24,7 @@ import {
   TeeGender,
   ScoringMode,
   FastHoleDraft,
+  Club,
 } from "@/lib/types";
 import {
   commitFastDraft,
@@ -93,6 +94,8 @@ import {
   resolveMePlayerId,
   writeStoredMeId,
 } from "@/lib/me";
+import { seedBagIfNeeded } from "@/lib/bag";
+import { seedCourseMapIfNeeded } from "@/lib/courseMap";
 import {
   getTestDataSuccessMessage,
   hasTestDataLoaded,
@@ -132,6 +135,7 @@ export function useGolfApp() {
   const [isCourseModalOpen, setIsCourseModalOpen] = useState(false);
   const [isPlayerModalOpen, setIsPlayerModalOpen] = useState(false);
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
+  const [mapSetupCourseId, setMapSetupCourseId] = useState<string | null>(null);
   const [editingPlayerId, setEditingPlayerId] = useState<string | null>(null);
   const [isStartRoundModalOpen, setIsStartRoundModalOpen] = useState(false);
   /** playerIds showing manual +/- instead of live clicker for current hole */
@@ -168,6 +172,10 @@ export function useGolfApp() {
     writeStoredMeId(resolved);
   }, [storageHydrated, players, rounds, meId]);
   const me = players.find((p) => p.id === meId) ?? null;
+  useEffect(() => {
+    if (!storageHydrated || !meId) return;
+    setPlayers((prev) => seedBagIfNeeded(prev, meId));
+  }, [storageHydrated, meId, setPlayers]);
   const singlePlayer = !MULTIPLAYER_ENABLED;
   const myWhs = React.useMemo(
     () => (meId ? computeWhsForPlayer(meId, rounds, courses) : null),
@@ -264,14 +272,14 @@ export function useGolfApp() {
   const handleSaveCourse = (courseData: Omit<Course, "id" | "createdAt">) => {
     if (editingCourseId) {
       setCourses((prev) =>
-        prev.map((c) => (c.id === editingCourseId ? { ...c, ...courseData } : c))
+        prev.map((c) => (c.id === editingCourseId ? seedCourseMapIfNeeded({ ...c, ...courseData }) : c))
       );
     } else {
-      const newCourse: Course = {
+      const newCourse: Course = seedCourseMapIfNeeded({
         ...courseData,
         id: generateId(),
         createdAt: new Date().toISOString(),
-      };
+      });
       setCourses((prev) => [...prev, newCourse]);
     }
     closeCourseModal();
@@ -280,6 +288,24 @@ export function useGolfApp() {
   const handleDeleteCourse = (courseId: string) => {
     if (!confirm("Delete this course? Existing rounds will keep a reference.")) return;
     setCourses((prev) => prev.filter((c) => c.id !== courseId));
+  };
+
+  const openHoleMapSetup = (courseId: string) => setMapSetupCourseId(courseId);
+  const closeHoleMapSetup = () => setMapSetupCourseId(null);
+  const handleSaveHoleMap = (course: Course) => {
+    setCourses((prev) => prev.map((c) => (c.id === course.id ? { ...c, ...course } : c)));
+    setMapSetupCourseId(null);
+  };
+
+  const handleAutosaveHoleMap = (course: Course) => {
+    setCourses((prev) => prev.map((c) => (c.id === course.id ? { ...c, ...course } : c)));
+  };
+
+  const handleSaveBag = (bag: Club[]) => {
+    if (!meId) return;
+    setPlayers((prev) =>
+      prev.map((p) => (p.id === meId ? { ...p, bag, updatedAt: new Date().toISOString() } : p))
+    );
   };
 
   // ==================== PLAYERS ====================
@@ -881,7 +907,7 @@ export function useGolfApp() {
 
         // Old backups have no tees / stroke indexes: seed known courses the same way as on load.
         if (importedCourses) setCourses(importedCourses);
-        if (importedPlayers) setPlayers(importedPlayers);
+        if (importedPlayers) setPlayers(seedBagIfNeeded(importedPlayers, meId));
         if (backup.rounds) setRounds(backup.rounds);
         let restoreSaved = true;
         if (decision.restore) {
@@ -999,6 +1025,12 @@ export function useGolfApp() {
     closeCourseModal,
     handleSaveCourse,
     handleDeleteCourse,
+    mapSetupCourseId,
+    openHoleMapSetup,
+    closeHoleMapSetup,
+    handleSaveHoleMap,
+    handleAutosaveHoleMap,
+    handleSaveBag,
     openAddPlayerModal,
     openEditPlayerModal,
     closePlayerModal,

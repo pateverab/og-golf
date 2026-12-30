@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { ActiveRound, Course, FastHoleDraft, Lie, Player } from "@/lib/types";
+import { useEffect, useMemo, useState } from "react";
+import type { ActiveRound, Club, Course, FastHoleDraft, Lie, Player } from "@/lib/types";
+import { holeHasGreen, holeMapFor } from "@/lib/courseMap";
+import { gpsAccuracyPoor, greenYardages } from "@/lib/geo";
+import { suggestClub } from "@/lib/bag";
+import { readYardageOptIn, writeYardageOptIn } from "@/lib/yardagePref";
+import { requestYardagePermission, useHoleGps } from "@/hooks/useHoleGps";
+import { YardageBar } from "@/components/YardageBar";
+import { HoleMapPlayView } from "@/components/HoleMapPlayView";
 import { FastScorePanel, initialFastDraft, useCompactHoleScreen } from "@/components/FastScorePanel";
 import {
   defaultFastDraft,
@@ -74,6 +81,8 @@ export interface PlayHoleShellProps {
   strokesThisHole?: number | null;
   /** Shown only when a localStorage write failed. */
   storageWarning?: import("react").ReactNode;
+  /** Me bag, used for the club-hint suggestion. */
+  bag?: Club[];
 }
 
 function formatVsPar(vsPar: number): string {
@@ -128,6 +137,7 @@ export function PlayHoleShell({
   focusPlayerId,
   strokesThisHole,
   storageWarning,
+  bag,
 }: PlayHoleShellProps) {
   usePlaySurfaceLock(true);
 
@@ -189,6 +199,26 @@ export function PlayHoleShell({
   const storedDraft = getFastDraft(activeRound, activeId, currentHole);
   const storedDetail = getHoleDetail(activeRound, activeId, currentHole);
   const fastDraft = storedDraft ?? draftFromDetail(storedDetail, committed, par);
+  const hasGreen = holeHasGreen(course, currentHole);
+  const holeMap = holeMapFor(course, currentHole);
+  const [yardageOptIn, setYardageOptIn] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  useEffect(() => {
+    setYardageOptIn(readYardageOptIn());
+  }, []);
+  const gpsActive = hasGreen && yardageOptIn && !quitOpen;
+  const { fix, error: gpsError } = useHoleGps(gpsActive);
+  const yardages = useMemo(() => (fix && holeMap ? greenYardages(fix, holeMap) : null), [fix, holeMap]);
+  const clubHint = useMemo(() => {
+    if (!yardages || gpsAccuracyPoor(fix?.accuracyM)) return null;
+    return suggestClub(yardages.center, bag, course.elevationM);
+  }, [yardages, fix?.accuracyM, bag, course.elevationM]);
+  const enableYardages = async () => {
+    const ok = await requestYardagePermission();
+    if (!ok) return;
+    writeYardageOptIn(true);
+    setYardageOptIn(true);
+  };
 
   useEffect(() => {
     if (scoringMode !== "fast") return;
@@ -347,6 +377,18 @@ export function PlayHoleShell({
           })}
         </div>
       )}
+
+      <YardageBar
+        compact={compact}
+        hasGreen={hasGreen}
+        optedIn={yardageOptIn}
+        yardages={yardages}
+        accuracyM={fix?.accuracyM ?? null}
+        gpsError={gpsError}
+        club={clubHint}
+        onEnable={enableYardages}
+        onOpenMap={() => setMapOpen(true)}
+      />
 
       {/* Main: ONE player's clicker (or manual fallback). Never scrolls. */}
       <main className="flex-1 min-h-0 overflow-hidden w-full max-w-xl mx-auto px-3 flex flex-col justify-center">
@@ -537,6 +579,16 @@ export function PlayHoleShell({
       />
 
       {cartLocked && <CartLockOverlay onUnlock={unlockCart} />}
+
+      {mapOpen && (
+        <HoleMapPlayView
+          course={course}
+          holeNumber={currentHole}
+          teeId={activeRound.tee?.teeId}
+          fix={fix}
+          onClose={() => setMapOpen(false)}
+        />
+      )}
 
       {cardOpen && (
         <PlayCardOverlay

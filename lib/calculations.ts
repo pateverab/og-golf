@@ -12,6 +12,7 @@ import {
 } from "./types";
 import type { Tee } from "./types";
 import { ARRAYANES_SEED, QUITO_SEED } from "./tees";
+import { ARRAYANES_MAP_SEED, QUITO_MAP_SEED } from "./courseMap";
 import { computeWhsForPlayer } from "./whs";
 // Re-export types and everything else needed by other files
 export type {
@@ -307,6 +308,8 @@ export interface CourseTemplate {
   strokeIndex?: number[];
   /** Tees with men's/women's rating + slope. */
   tees?: Tee[];
+  center?: { lat: number; lng: number };
+  elevationM?: number;
 }
 
 export const SUGGESTED_COURSE_TEMPLATES: CourseTemplate[] = [
@@ -317,6 +320,8 @@ export const SUGGESTED_COURSE_TEMPLATES: CourseTemplate[] = [
     suggestedPars: [4, 3, 5, 4, 4, 3, 4, 5, 4, 4, 5, 4, 3, 4, 4, 3, 5, 4],
     strokeIndex: QUITO_SEED.strokeIndex,
     tees: QUITO_SEED.tees,
+    center: QUITO_MAP_SEED.center,
+    elevationM: QUITO_MAP_SEED.elevationM,
   },
   {
     name: "Arrayanes Country Club",
@@ -325,6 +330,8 @@ export const SUGGESTED_COURSE_TEMPLATES: CourseTemplate[] = [
     suggestedPars: [4, 4, 5, 3, 4, 5, 3, 4, 4, 4, 3, 5, 4, 3, 5, 4, 3, 4],
     strokeIndex: ARRAYANES_SEED.strokeIndex,
     tees: ARRAYANES_SEED.tees,
+    center: ARRAYANES_MAP_SEED.center,
+    elevationM: ARRAYANES_MAP_SEED.elevationM,
   },
 ];
 
