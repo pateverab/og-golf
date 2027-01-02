@@ -54,8 +54,15 @@ describe("club hint selection", () => {
     expect(club?.label).toBe("XR 7 iron");
   });
 
+  it("suggests from Patricio's default carries", () => {
+    // 150 GPS yards at 2700 m plays like ~136, so XR 6 iron (140) covers, XR 7 iron (130) does not.
+    const club = suggestClub(150, seedPatricioBag(), 2700);
+    expect(club?.label).toBe("XR 6 iron");
+  });
+
   it("returns null when no club has a carry", () => {
-    expect(suggestClub(150, seedPatricioBag(), 2700)).toBeNull();
+    const bag = seedPatricioBag().map((c) => ({ ...c, carryManual: undefined }));
+    expect(suggestClub(150, bag, 2700)).toBeNull();
   });
 
   it("never suggests the putter", () => {

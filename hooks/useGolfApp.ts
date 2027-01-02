@@ -94,7 +94,7 @@ import {
   resolveMePlayerId,
   writeStoredMeId,
 } from "@/lib/me";
-import { seedBagIfNeeded } from "@/lib/bag";
+import { migrateMeBagCarriesOnce, seedBagIfNeeded } from "@/lib/bag";
 import { seedCourseMapIfNeeded } from "@/lib/courseMap";
 import {
   getTestDataSuccessMessage,
@@ -174,7 +174,7 @@ export function useGolfApp() {
   const me = players.find((p) => p.id === meId) ?? null;
   useEffect(() => {
     if (!storageHydrated || !meId) return;
-    setPlayers((prev) => seedBagIfNeeded(prev, meId));
+    setPlayers((prev) => migrateMeBagCarriesOnce(seedBagIfNeeded(prev, meId), meId));
   }, [storageHydrated, meId, setPlayers]);
   const singlePlayer = !MULTIPLAYER_ENABLED;
   const myWhs = React.useMemo(

@@ -6,22 +6,30 @@ export const BAG_LIMIT = 14;
 
 type SeedClub = Omit<Club, "id">;
 
+/** localStorage flag so the one-time default-carry fill runs only once. */
+export const BAG_CARRIES_MIGRATION_KEY = "og-bag-carries-v1";
+
 /** Patricio's 13-club bag. Hybrid and iron lofts stay blank until he edits them. */
 export const PATRICIO_BAG_SEED: SeedClub[] = [
-  { type: "driver", label: "Callaway Elyte Max Fast 12°", loft: 12, brand: "Callaway", model: "Elyte Max Fast", inBag: true, source: "manual" },
-  { type: "wood", label: "Callaway XR 3W 16.5°", loft: 16.5, brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "hybrid", label: "XR 4H", brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "hybrid", label: "XR 5H", brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "iron", label: "XR 6 iron", brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "iron", label: "XR 7 iron", brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "iron", label: "XR 8 iron", brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "iron", label: "XR 9 iron", brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "wedge", label: "XR PW 44°", loft: 44, brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "wedge", label: "50° Callaway XR (A)", loft: 50, brand: "Callaway", model: "XR", inBag: true, source: "manual" },
-  { type: "wedge", label: "50° Ping", loft: 50, brand: "Ping", inBag: true, source: "manual" },
-  { type: "wedge", label: "SW 55°", loft: 55, inBag: true, source: "manual" },
+  { type: "driver", label: "Callaway Elyte Max Fast 12°", loft: 12, brand: "Callaway", model: "Elyte Max Fast", inBag: true, source: "manual", carryManual: 190 },
+  { type: "wood", label: "Callaway XR 3W 16.5°", loft: 16.5, brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 170 },
+  { type: "hybrid", label: "XR 4H", brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 160 },
+  { type: "hybrid", label: "XR 5H", brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 150 },
+  { type: "iron", label: "XR 6 iron", brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 140 },
+  { type: "iron", label: "XR 7 iron", brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 130 },
+  { type: "iron", label: "XR 8 iron", brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 120 },
+  { type: "iron", label: "XR 9 iron", brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 110 },
+  { type: "wedge", label: "XR PW 44°", loft: 44, brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 95 },
+  { type: "wedge", label: "50° Callaway XR (A)", loft: 50, brand: "Callaway", model: "XR", inBag: true, source: "manual", carryManual: 80 },
+  { type: "wedge", label: "50° Ping", loft: 50, brand: "Ping", inBag: true, source: "manual", carryManual: 80 },
+  { type: "wedge", label: "SW 55°", loft: 55, inBag: true, source: "manual", carryManual: 65 },
   { type: "putter", label: "Odyssey DFX putter", brand: "Odyssey", model: "DFX", inBag: true, source: "manual" },
 ];
+
+/** Sea-level starting carries keyed by the exact seed club label. Putter has none. */
+export const PATRICIO_DEFAULT_CARRIES: Readonly<Record<string, number>> = Object.fromEntries(
+  PATRICIO_BAG_SEED.filter((c) => typeof c.carryManual === "number").map((c) => [c.label, c.carryManual as number])
+);
 
 export function makeClub(partial: Partial<Club> & Pick<Club, "label">): Club {
   return {
@@ -58,6 +66,79 @@ export function seedBagIfNeeded(players: Player[], meId: string | null | undefin
     return { ...p, bag: seedPatricioBag(), updatedAt: new Date().toISOString() };
   });
   return changed ? next : players;
+}
+
+function carryIsBlank(value: unknown): boolean {
+  return value === undefined || value === null;
+}
+
+/** Fill blank carries on clubs whose label exactly matches a Patricio default. */
+export function fillMissingDefaultCarries(bag: Club[]): Club[] {
+  let changed = false;
+  const next = bag.map((club) => {
+    const carry = PATRICIO_DEFAULT_CARRIES[club.label];
+    if (carry === undefined || !carryIsBlank(club.carryManual)) return club;
+    changed = true;
+    return { ...club, carryManual: carry };
+  });
+  return changed ? next : bag;
+}
+
+/**
+ * Fill blank default carries on the Me player's bag only.
+ * Existing typed carries are left alone. Other players are not touched.
+ */
+export function migrateMeBagCarries(players: Player[], meId: string | null | undefined): Player[] {
+  if (!meId) return players;
+  let changed = false;
+  const next = players.map((p) => {
+    if (p.id !== meId || !Array.isArray(p.bag)) return p;
+    const bag = fillMissingDefaultCarries(p.bag);
+    if (bag === p.bag) return p;
+    changed = true;
+    return { ...p, bag, updatedAt: new Date().toISOString() };
+  });
+  return changed ? next : players;
+}
+
+type FlagStorage = Pick<Storage, "getItem" | "setItem">;
+
+function defaultFlagStorage(): FlagStorage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * One-time fill of Patricio's default carries on Me's bag.
+ * Guarded by `og-bag-carries-v1` so later loads never overwrite a carry he typed
+ * after the first run. Call after seedBagIfNeeded so a newly seeded bag exists.
+ */
+export function migrateMeBagCarriesOnce(
+  players: Player[],
+  meId: string | null | undefined,
+  storage: FlagStorage | null = defaultFlagStorage()
+): Player[] {
+  if (!meId) return players;
+  if (storage) {
+    try {
+      if (storage.getItem(BAG_CARRIES_MIGRATION_KEY)) return players;
+    } catch {
+      // Storage blocked: still fill in memory so the hint can show this session.
+    }
+  }
+  const next = migrateMeBagCarries(players, meId);
+  if (storage) {
+    try {
+      storage.setItem(BAG_CARRIES_MIGRATION_KEY, "1");
+    } catch {
+      // ignore
+    }
+  }
+  return next;
 }
 
 export function clubsInBag(bag: Club[] | undefined): Club[] {
